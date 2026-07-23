@@ -695,6 +695,12 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _examAnswers.value = emptyMap()
     }
 
+    fun resetMockExamHistory() {
+        viewModelScope.launch {
+            repository.clearMockExamResultsByBank(_selectedBank.value)
+        }
+    }
+
     // Reset practice progress (clears answers, resets index, doesn't touch errors)
     fun resetPracticeProgress() {
         viewModelScope.launch {

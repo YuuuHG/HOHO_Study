@@ -89,6 +89,9 @@ interface QuestionDao {
     @Query("DELETE FROM mock_exam_results WHERE bank = :bank")
     suspend fun deleteMockExamResultsByBank(bank: String)
 
+    @Query("UPDATE study_days SET examCount = 0 WHERE bank = :bank")
+    suspend fun resetStudyExamCount(bank: String)
+
     @Query("DELETE FROM questions WHERE bank = :bank")
     suspend fun deleteBank(bank: String)
 

@@ -42,6 +42,10 @@ class QuestionRepository(
     }
 
     suspend fun clearMockExamResults() = questionDao.clearMockExamResults()
+    suspend fun clearMockExamResultsByBank(bank: String) {
+        questionDao.deleteMockExamResultsByBank(bank)
+        questionDao.resetStudyExamCount(bank)
+    }
     suspend fun clearStudyDays() = questionDao.clearStudyDays()
 
     suspend fun recordStudy(

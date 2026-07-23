@@ -8,9 +8,17 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import kotlin.random.Random
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val encouragements = listOf(
+            "今天也进步一点点，完成 30 道题就很棒！",
+            "水獭 HOHO 已经抱好题库啦，一起专注一会儿吧。",
+            "不用一下子做到完美，今天认真刷几题也是进步。",
+            "来和 HOHO 打个卡吧，稳稳积累会越来越厉害！",
+        )
+        val encouragement = encouragements[Random.nextInt(encouragements.size)]
         val openApp = PendingIntent.getActivity(
             context,
             0,
@@ -19,8 +27,9 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("HOHO 等你来刷题")
-            .setContentText("完成今天的 30 道题，慢慢变强。")
+            .setContentTitle("HOHO 来陪你刷题啦 🦦")
+            .setContentText(encouragement)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(encouragement))
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -285,6 +286,8 @@ private fun HomeScreen(viewModel: QuizViewModel) {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
     val todayCount = studyDays.firstOrNull { it.dateKey == todayKey }?.answeredCount ?: 0
+    var showExamHistory by rememberSaveable { mutableStateOf(false) }
+    var showResetExamHistory by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -394,7 +397,12 @@ private fun HomeScreen(viewModel: QuizViewModel) {
         }
 
         item {
-            Card(shape = OuterShape) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showExamHistory = true },
+                shape = OuterShape,
+            ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -427,9 +435,135 @@ private fun HomeScreen(viewModel: QuizViewModel) {
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "查看全部考试记录",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (showExamHistory) {
+        AlertDialog(
+            onDismissRequest = { showExamHistory = false },
+            title = {
+                Column {
+                    Text("考试历史")
+                    Text(
+                        "$selectedBank · 共 ${examResults.size} 次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            text = {
+                if (examResults.isEmpty()) {
+                    Text("还没有考试记录。完成第一次模拟考试后，成绩会出现在这里。")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 520.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(examResults, key = { it.id }) { result ->
+                            val score = result.correctAnswers * 100 /
+                                result.totalQuestions.coerceAtLeast(1)
+                            Card(shape = InnerShape) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            SimpleDateFormat(
+                                                "yyyy-MM-dd HH:mm",
+                                                Locale.getDefault(),
+                                            ).format(Date(result.date)),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            "答对 ${result.correctAnswers}/${result.totalQuestions} · 用时 ${formatTime(result.durationSeconds)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        "$score 分",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExamHistory = false }) {
+                    Text("完成")
+                }
+            },
+            dismissButton = {
+                if (examResults.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            showExamHistory = false
+                            showResetExamHistory = true
+                        },
+                    ) {
+                        Text("重置记录", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+        )
+    }
+
+    if (showResetExamHistory) {
+        AlertDialog(
+            onDismissRequest = { showResetExamHistory = false },
+            title = { Text("重置考试记录？") },
+            text = {
+                Text("将清空“$selectedBank”的全部考试成绩。练习进度、错题和收藏不会受到影响。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetMockExamHistory()
+                        showResetExamHistory = false
+                        showExamHistory = false
+                    },
+                ) {
+                    Text("确认重置", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetExamHistory = false }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
 
@@ -1848,6 +1982,12 @@ private fun SettingsScreen(
     var reminderEnabled by remember {
         mutableStateOf(settingsPreferences.getBoolean("daily_reminder", true))
     }
+    var reminderHour by remember {
+        mutableIntStateOf(settingsPreferences.getInt("reminder_hour", 20))
+    }
+    var reminderMinute by remember {
+        mutableIntStateOf(settingsPreferences.getInt("reminder_minute", 30))
+    }
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
     val banks by viewModel.allBanks.collectAsStateWithLifecycle()
     val questions by viewModel.allQuestions.collectAsStateWithLifecycle()
@@ -1888,7 +2028,7 @@ private fun SettingsScreen(
         if (granted) {
             reminderEnabled = true
             settingsPreferences.edit().putBoolean("daily_reminder", true).apply()
-            ReminderScheduler.setEnabled(context, true)
+            ReminderScheduler.setEnabled(context, true, reminderHour, reminderMinute)
         }
     }
     val bankQuestions = questions.filter { it.bank == selectedBank }
@@ -1988,8 +2128,12 @@ private fun SettingsScreen(
             SettingsGroupTitle("学习与提醒", "安排自己的节奏")
             SettingsAction(
                 icon = Icons.Rounded.Notifications,
-                title = "每日目标与提醒",
-                subtitle = "每日 30 题 · 20:30 提醒",
+                title = "每日刷题提醒",
+                subtitle = if (reminderEnabled) {
+                    "已开启 · 每天 %02d:%02d".format(reminderHour, reminderMinute)
+                } else {
+                    "已关闭 · 开启后每天提醒一次"
+                },
                 onClick = {},
                 trailing = {
                     Switch(
@@ -2011,12 +2155,60 @@ private fun SettingsScreen(
                                 settingsPreferences.edit()
                                     .putBoolean("daily_reminder", enabled)
                                     .apply()
-                                ReminderScheduler.setEnabled(context, enabled)
+                                ReminderScheduler.setEnabled(
+                                    context,
+                                    enabled,
+                                    reminderHour,
+                                    reminderMinute,
+                                )
                             }
                         },
                     )
                 },
             )
+            SettingsAction(
+                icon = Icons.Rounded.Timer,
+                title = "提醒时间",
+                subtitle = "点击选择 · 当前 %02d:%02d".format(reminderHour, reminderMinute),
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute ->
+                            reminderHour = hour
+                            reminderMinute = minute
+                            settingsPreferences.edit()
+                                .putInt("reminder_hour", hour)
+                                .putInt("reminder_minute", minute)
+                                .apply()
+                            if (reminderEnabled) {
+                                ReminderScheduler.setEnabled(context, true, hour, minute)
+                            }
+                        },
+                        reminderHour,
+                        reminderMinute,
+                        true,
+                    ).show()
+                },
+            )
+            Card(shape = InnerShape) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "通知预览",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("HOHO 来陪你刷题啦 🦦", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "今天也进步一点点，完成 30 道题就很棒！",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
         item {
             SettingsGroupTitle("外观", "阅读更舒服")
@@ -2067,7 +2259,7 @@ private fun SettingsScreen(
             SettingsAction(
                 icon = Icons.Rounded.Storage,
                 title = "本地数据库",
-                subtitle = "完全离线 · 数据结构版本 1",
+                subtitle = "完全离线 · 数据结构版本 2",
                 onClick = {},
             )
         }
