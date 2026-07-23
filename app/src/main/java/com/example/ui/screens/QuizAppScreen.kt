@@ -87,6 +87,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -787,6 +788,10 @@ private fun QuestionPracticeContent(
     val isMultiple = question.type == "multiple"
     val correct = submitted && question.isAnswerCorrect(selected.toList())
     val options = remember(question.id, question.optionsRaw) { question.getOptionsList() }
+    val optionsScrollState = rememberScrollState()
+    LaunchedEffect(question.id) {
+        optionsScrollState.scrollTo(0)
+    }
     val correctAnswerLabel = remember(question.id, question.correctAnswer, question.optionsRaw) {
         if (question.type == "multiple") {
             question.correctAnswer.uppercase()
@@ -915,12 +920,13 @@ private fun QuestionPracticeContent(
         }
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(optionsScrollState),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             options.forEachIndexed { optionIndex, option ->
                 QuestionOption(
-                    modifier = Modifier.weight(1f),
                     letter = ('A' + optionIndex).toString(),
                     option = option,
                     question = question,
@@ -1127,7 +1133,7 @@ private fun QuestionOption(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1150,8 +1156,6 @@ private fun QuestionOption(
                 option,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             if (submitted && option in correctOptions) {
                 Icon(
@@ -1531,65 +1535,86 @@ private fun ExamResultScreen(viewModel: QuizViewModel) {
         else -> "不要灰心，错题就是方向"
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        item {
-            Card(
-                shape = OuterShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                ),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(if (score >= 60) "🦦⭐" else "🦦", fontSize = 52.sp)
-                    Text("$score 分", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("答对 $correctCount / ${questions.size} 题")
-                }
-            }
-        }
-        item { SectionTitle("答案与解析") }
-        items(questions, key = { it.id }) { question ->
-            val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
-            Card(shape = InnerShape) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        if (isCorrect) "回答正确" else "回答错误",
-                        color = if (isCorrect) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(question.text, fontWeight = FontWeight.Medium)
-                    Text(
-                        "正确答案：${question.correctAnswer}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        question.explanation.ifBlank { "暂无解析" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        item {
-            Button(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "考试结果",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            FilledTonalButton(
                 onClick = { viewModel.quitMockExam() },
-                modifier = Modifier.fillMaxWidth(),
                 shape = InnerShape,
-            ) { Text("返回考试首页") }
+            ) {
+                Text("返回考试首页")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Card(
+                    shape = OuterShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(if (score >= 60) "🦦⭐" else "🦦", fontSize = 52.sp)
+                        Text(
+                            "$score 分",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("答对 $correctCount / ${questions.size} 题")
+                    }
+                }
+            }
+            item { SectionTitle("答案与解析") }
+            items(questions, key = { it.id }) { question ->
+                val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
+                Card(shape = InnerShape) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            if (isCorrect) "回答正确" else "回答错误",
+                            color = if (isCorrect) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(question.text, fontWeight = FontWeight.Medium)
+                        Text(
+                            "正确答案：${question.correctAnswer}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            question.explanation.ifBlank { "暂无解析" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
