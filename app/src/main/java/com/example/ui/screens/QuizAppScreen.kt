@@ -4,10 +4,16 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -36,7 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -100,6 +106,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -112,9 +119,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
+import com.example.data.model.ExamQuestionSnapshot
+import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.StudyDay
 import com.example.reminder.ReminderScheduler
+import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.ExamState
 import com.example.ui.viewmodel.QuizTab
 import com.example.ui.viewmodel.QuizViewModel
@@ -122,7 +132,10 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
 
 private val OuterShape = RoundedCornerShape(24.dp)
 private val InnerShape = RoundedCornerShape(16.dp)
@@ -133,8 +146,22 @@ private data class TabItem(
     val icon: ImageVector,
 )
 
+private data class ConfettiParticle(
+    val xFraction: Float,
+    val delay: Float,
+    val drift: Float,
+    val width: Float,
+    val height: Float,
+    val phase: Float,
+    val color: Color,
+)
+
 @Composable
-fun QuizAppScreen(viewModel: QuizViewModel = viewModel()) {
+fun QuizAppScreen(
+    themeMode: ThemeMode,
+    onThemeModeChanged: (ThemeMode) -> Unit,
+    viewModel: QuizViewModel = viewModel(),
+) {
     val context = LocalContext.current
     val preferences = remember {
         context.getSharedPreferences("hoho_preferences", Context.MODE_PRIVATE)
@@ -154,6 +181,8 @@ fun QuizAppScreen(viewModel: QuizViewModel = viewModel()) {
                 fontScale = it
                 preferences.edit().putFloat("font_scale", it).apply()
             },
+            themeMode = themeMode,
+            onThemeModeChanged = onThemeModeChanged,
         )
     }
 }
@@ -163,8 +192,40 @@ private fun QuizAppScaffold(
     viewModel: QuizViewModel,
     fontScale: Float,
     onFontScaleChanged: (Float) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChanged: (ThemeMode) -> Unit,
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val studyDays by viewModel.studyDaysFiltered.collectAsStateWithLifecycle()
+    val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("hoho_preferences", Context.MODE_PRIVATE)
+    }
+    val todayKey = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+    val todayCount = studyDays.firstOrNull {
+        it.dateKey == todayKey && it.bank == selectedBank
+    }?.answeredCount ?: 0
+    var previousTab by remember { mutableStateOf<QuizTab?>(null) }
+    var celebrationTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(todayCount, currentTab, selectedBank) {
+        var shouldCelebrate = false
+        if (todayCount >= 30) {
+            if (preferences.getString("goal_celebration_date", "") != todayKey) {
+                preferences.edit().putString("goal_celebration_date", todayKey).apply()
+                shouldCelebrate = true
+            }
+            if (currentTab == QuizTab.HOME && previousTab != QuizTab.HOME) {
+                shouldCelebrate = true
+            }
+        }
+        previousTab = currentTab
+        if (shouldCelebrate) celebrationTrigger++
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -188,7 +249,80 @@ private fun QuizAppScaffold(
                     viewModel = viewModel,
                     fontScale = fontScale,
                     onFontScaleChanged = onFontScaleChanged,
+                    themeMode = themeMode,
+                    onThemeModeChanged = onThemeModeChanged,
                 )
+            }
+            ConfettiCelebration(trigger = celebrationTrigger)
+        }
+    }
+}
+
+@Composable
+private fun ConfettiCelebration(trigger: Int) {
+    if (trigger <= 0) return
+    val progress = remember(trigger) { Animatable(0f) }
+    val particles = remember(trigger) {
+        val random = Random(trigger * 7919)
+        val colors = listOf(
+            Color(0xFF2474F0),
+            Color(0xFFFFC857),
+            Color(0xFFFF6B7A),
+            Color(0xFF53C7A1),
+            Color(0xFF9B7EDE),
+        )
+        List(44) {
+            ConfettiParticle(
+                xFraction = random.nextFloat(),
+                delay = random.nextFloat() * 0.22f,
+                drift = random.nextFloat() * 70f + 18f,
+                width = random.nextFloat() * 8f + 5f,
+                height = random.nextFloat() * 15f + 10f,
+                phase = random.nextFloat() * (PI.toFloat() * 2f),
+                color = colors[random.nextInt(colors.size)],
+            )
+        }
+    }
+
+    LaunchedEffect(trigger) {
+        val tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 28) }.getOrNull()
+        try {
+            tone?.startTone(ToneGenerator.TONE_PROP_ACK, 170)
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1300, easing = LinearOutSlowInEasing),
+            )
+        } finally {
+            tone?.release()
+        }
+    }
+
+    if (progress.value < 1f) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            particles.forEachIndexed { index, particle ->
+                val localProgress = ((progress.value - particle.delay) / (1f - particle.delay))
+                    .coerceIn(0f, 1f)
+                if (localProgress > 0f) {
+                    val startY = size.height * (0.50f + (index % 5) * 0.012f)
+                    val y = startY + size.height * 0.54f * localProgress
+                    val sway = sin(localProgress * PI.toFloat() * 2.4f + particle.phase)
+                    val x = size.width * particle.xFraction + sway * particle.drift
+                    rotate(
+                        degrees = localProgress * 420f + index * 17f,
+                        pivot = androidx.compose.ui.geometry.Offset(x, y),
+                    ) {
+                        drawRoundRect(
+                            color = particle.color.copy(alpha = 1f - localProgress * 0.2f),
+                            topLeft = androidx.compose.ui.geometry.Offset(x, y),
+                            size = androidx.compose.ui.geometry.Size(
+                                particle.width,
+                                particle.height,
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -288,6 +422,8 @@ private fun HomeScreen(viewModel: QuizViewModel) {
     val todayCount = studyDays.firstOrNull { it.dateKey == todayKey }?.answeredCount ?: 0
     var showExamHistory by rememberSaveable { mutableStateOf(false) }
     var showResetExamHistory by rememberSaveable { mutableStateOf(false) }
+    var selectedExamId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showAllStatistics by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -372,7 +508,7 @@ private fun HomeScreen(viewModel: QuizViewModel) {
                             ),
                         ) {
                             Text("继续")
-                            Icon(Icons.Rounded.ArrowForward, null)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
                         }
                     }
                 }
@@ -380,7 +516,11 @@ private fun HomeScreen(viewModel: QuizViewModel) {
         }
 
         item {
-            SectionTitle("今日概览", "查看全部统计")
+            SectionTitle(
+                title = "今日概览",
+                trailing = "查看全部统计",
+                onTrailingClick = { showAllStatistics = true },
+            )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("今日题量", todayCount.toString(), "题", Modifier.weight(1f))
@@ -483,7 +623,15 @@ private fun HomeScreen(viewModel: QuizViewModel) {
                         items(examResults, key = { it.id }) { result ->
                             val score = result.correctAnswers * 100 /
                                 result.totalQuestions.coerceAtLeast(1)
-                            Card(shape = InnerShape) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedExamId = result.id
+                                        showExamHistory = false
+                                    },
+                                shape = InnerShape,
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -508,12 +656,26 @@ private fun HomeScreen(viewModel: QuizViewModel) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Text(
-                                        "$score 分",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                "$score 分",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                if (result.detailsJson.isBlank() || result.detailsJson == "[]") {
+                                                    "成绩总览"
+                                                } else {
+                                                    "回看试卷"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Icon(Icons.Rounded.ChevronRight, null)
+                                    }
                                 }
                             }
                         }
@@ -565,6 +727,251 @@ private fun HomeScreen(viewModel: QuizViewModel) {
             },
         )
     }
+
+    examResults.firstOrNull { it.id == selectedExamId }?.let { result ->
+        ExamHistoryDetailDialog(
+            result = result,
+            onDismiss = { selectedExamId = null },
+        )
+    }
+
+    if (showAllStatistics) {
+        AllStatisticsDialog(
+            bank = selectedBank,
+            questions = bankQuestions,
+            studyDays = studyDays,
+            examResults = examResults,
+            todayCount = todayCount,
+            onDismiss = { showAllStatistics = false },
+        )
+    }
+}
+
+@Composable
+private fun ExamHistoryDetailDialog(
+    result: MockExamResult,
+    onDismiss: () -> Unit,
+) {
+    val snapshots = remember(result.detailsJson) { result.getQuestionSnapshots() }
+    var wrongOnly by rememberSaveable(result.id) { mutableStateOf(false) }
+    val shown = snapshots.withIndex().filter { !wrongOnly || !it.value.isCorrect }
+    val unanswered = snapshots.count { it.selectedAnswers.isEmpty() }
+    val wrong = result.totalQuestions - result.correctAnswers - unanswered
+    val score = result.correctAnswers * 100 / result.totalQuestions.coerceAtLeast(1)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("考试回看 · $score 分")
+                Text(
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                        .format(Date(result.date)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Card(shape = InnerShape) {
+                        Column(
+                            modifier = Modifier.padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Text("考试总览", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "答对 ${result.correctAnswers} · 答错 $wrong · 未答 $unanswered · 共 ${result.totalQuestions} 题"
+                            )
+                            Text(
+                                "用时 ${formatTime(result.durationSeconds)} · 正确率 $score%",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                examEncouragement(score),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+                if (snapshots.isEmpty()) {
+                    item {
+                        Text(
+                            "这条记录由旧版本创建，只保存了成绩总览。升级到 v0.1.6 后产生的新考试会完整保存题目、作答和解析。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FilterChip(
+                                selected = !wrongOnly,
+                                onClick = { wrongOnly = false },
+                                label = { Text("全部 ${snapshots.size}") },
+                            )
+                            FilterChip(
+                                selected = wrongOnly,
+                                onClick = { wrongOnly = true },
+                                label = { Text("错题 ${snapshots.count { !it.isCorrect }}") },
+                            )
+                        }
+                    }
+                    items(shown, key = { it.index }) { indexed ->
+                        ExamSnapshotCard(index = indexed.index, snapshot = indexed.value)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("完成") }
+        },
+    )
+}
+
+@Composable
+private fun ExamSnapshotCard(index: Int, snapshot: ExamQuestionSnapshot) {
+    val unanswered = snapshot.selectedAnswers.isEmpty()
+    val statusText = when {
+        unanswered -> "未作答"
+        snapshot.isCorrect -> "回答正确"
+        else -> "回答错误"
+    }
+    val statusColor = if (snapshot.isCorrect) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+    Card(shape = InnerShape) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "第 ${index + 1} 题 · ${snapshot.category}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(statusText, color = statusColor, fontWeight = FontWeight.SemiBold)
+            }
+            Text(snapshot.text, fontWeight = FontWeight.SemiBold)
+            Text(
+                "你的答案：${snapshot.selectedAnswers.joinToString("、").ifBlank { "未作答" }}",
+                color = if (snapshot.isCorrect) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+            Text("正确答案：${snapshotCorrectAnswer(snapshot)}")
+            if (snapshot.explanation.isNotBlank()) {
+                HorizontalDivider()
+                Text(
+                    "解析：${snapshot.explanation}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun snapshotCorrectAnswer(snapshot: ExamQuestionSnapshot): String {
+    if (snapshot.type != "multiple") return snapshot.correctAnswer
+    val letters = snapshot.correctAnswer.uppercase(Locale.ROOT)
+    val answers = letters.mapNotNull { letter ->
+        snapshot.options.getOrNull(letter - 'A')
+    }
+    return answers.joinToString("、").ifBlank { snapshot.correctAnswer }
+}
+
+private fun examEncouragement(score: Int): String = when {
+    score == 100 -> "满分！HOHO 为你鼓掌，继续保持这份稳定。"
+    score >= 90 -> "做得很棒，已经非常接近满分啦！"
+    score >= 80 -> "基础很稳，再复盘几道错题就更好了。"
+    score >= 70 -> "方向是对的，针对错题再加固一下吧。"
+    score >= 60 -> "已经及格，再接再厉，下一次会更好。"
+    else -> "不要灰心，每一道错题都在帮你找到提升方向。"
+}
+
+@Composable
+private fun AllStatisticsDialog(
+    bank: String,
+    questions: List<Question>,
+    studyDays: List<StudyDay>,
+    examResults: List<MockExamResult>,
+    todayCount: Int,
+    onDismiss: () -> Unit,
+) {
+    val totalAnswered = questions.sumOf { it.answeredCount }
+    val totalCorrect = questions.sumOf { it.correctCount }
+    val accuracy = if (totalAnswered == 0) 0 else totalCorrect * 100 / totalAnswered
+    val monthKey = remember {
+        SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+    }
+    val monthCount = studyDays.filter { it.dateKey.startsWith(monthKey) }
+        .sumOf { it.answeredCount }
+    val activeDays = studyDays.count { it.answeredCount > 0 }
+    val errorCount = questions.count { it.isError }
+    val favoriteCount = questions.count { it.isFavorite }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text("全部学习统计")
+                Text(
+                    bank,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val rows = listOf(
+                    "今日题量" to "$todayCount 题",
+                    "本月题量" to "$monthCount 题",
+                    "累计答题" to "$totalAnswered 次",
+                    "累计正确率" to "$accuracy%",
+                    "学习天数" to "$activeDays 天",
+                    "模拟考试" to "${examResults.size} 次",
+                    "历史错题" to "$errorCount 道",
+                    "收藏题目" to "$favoriteCount 道",
+                )
+                items(rows) { (label, value) ->
+                    Card(shape = InnerShape) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(15.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("完成") }
+        },
+    )
 }
 
 @Composable
@@ -792,7 +1199,11 @@ private fun CalendarDayCell(
 }
 
 @Composable
-private fun SectionTitle(title: String, trailing: String? = null) {
+private fun SectionTitle(
+    title: String,
+    trailing: String? = null,
+    onTrailingClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -802,6 +1213,11 @@ private fun SectionTitle(title: String, trailing: String? = null) {
         if (trailing != null) {
             Text(
                 trailing,
+                modifier = if (onTrailingClick != null) {
+                    Modifier.clickable(onClick = onTrailingClick)
+                } else {
+                    Modifier
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1851,6 +2267,7 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
     val favorites by viewModel.favoriteQuestionsFiltered.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf("errors") }
     var unmasteredOnly by rememberSaveable { mutableStateOf(true) }
+    var showResetFavorites by rememberSaveable { mutableStateOf(false) }
     val source = if (mode == "errors") errors else favorites
     val questions = if (mode == "errors" && unmasteredOnly) source.filterNot { it.isMastered } else source
 
@@ -1939,9 +2356,18 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Text(
-                                    if (question.isMastered) "已掌握" else "错 ${question.errorCount} 次",
-                                    color = if (question.isMastered) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.error,
+                                    if (mode == "favorites") {
+                                        "已收藏"
+                                    } else if (question.isMastered) {
+                                        "已掌握"
+                                    } else {
+                                        "错 ${question.errorCount} 次"
+                                    },
+                                    color = if (mode == "favorites" || question.isMastered) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -1966,6 +2392,39 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                 Text("重置当前题库错题记录")
             }
         }
+        if (mode == "favorites" && favorites.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { showResetFavorites = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null)
+                Spacer(Modifier.width(8.dp))
+                Text("重置当前题库收藏")
+            }
+        }
+    }
+
+    if (showResetFavorites) {
+        AlertDialog(
+            onDismissRequest = { showResetFavorites = false },
+            title = { Text("重置全部收藏？") },
+            text = { Text("将取消当前题库的全部收藏标记，题目、练习进度和错题记录不会删除。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetFavorites()
+                        showResetFavorites = false
+                    },
+                ) {
+                    Text("确认重置", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetFavorites = false }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
 
@@ -1974,6 +2433,8 @@ private fun SettingsScreen(
     viewModel: QuizViewModel,
     fontScale: Float,
     onFontScaleChanged: (Float) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChanged: (ThemeMode) -> Unit,
 ) {
     val context = LocalContext.current
     val settingsPreferences = remember {
@@ -1988,12 +2449,16 @@ private fun SettingsScreen(
     var reminderMinute by remember {
         mutableIntStateOf(settingsPreferences.getInt("reminder_minute", 30))
     }
+    var customReminderMessage by remember {
+        mutableStateOf(settingsPreferences.getString("custom_reminder_message", "").orEmpty())
+    }
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
     val banks by viewModel.allBanks.collectAsStateWithLifecycle()
     val questions by viewModel.allQuestions.collectAsStateWithLifecycle()
     val status by viewModel.importResultState.collectAsStateWithLifecycle()
     var showCreateBank by remember { mutableStateOf(false) }
     var showDeleteBank by remember { mutableStateOf(false) }
+    var showEditReminderMessage by remember { mutableStateOf(false) }
     var backupContent by remember { mutableStateOf("") }
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -2190,29 +2655,56 @@ private fun SettingsScreen(
                     ).show()
                 },
             )
-            Card(shape = InnerShape) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showEditReminderMessage = true },
+                shape = InnerShape,
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        "通知预览",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "通知预览",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "点击编辑",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                     Text("HOHO 来陪你刷题啦 🦦", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "今天也进步一点点，完成 30 道题就很棒！",
+                        customReminderMessage.ifBlank {
+                            "今天也为自己积累一点点，完成几道题，就比昨天更进一步！"
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        if (customReminderMessage.isBlank()) {
+                            "系统内置 100 条 · 每天随机且一轮内不重复"
+                        } else {
+                            "当前使用自定义鼓励语"
+                        },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
         }
         item {
             SettingsGroupTitle("外观", "阅读更舒服")
-            Card(shape = InnerShape) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = InnerShape) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2223,9 +2715,27 @@ private fun SettingsScreen(
                         Column {
                             Text("主题与字体", fontWeight = FontWeight.SemiBold)
                             Text(
-                                "深色模式跟随系统 · 字号 ${(fontScale * 100).roundToInt()}%",
+                                "${when (themeMode) {
+                                    ThemeMode.SYSTEM -> "跟随系统"
+                                    ThemeMode.LIGHT -> "浅色模式"
+                                    ThemeMode.DARK -> "深色模式"
+                                }} · 字号 ${(fontScale * 100).roundToInt()}%",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ThemeMode.SYSTEM to "跟随系统",
+                            ThemeMode.LIGHT to "浅色",
+                            ThemeMode.DARK to "深色",
+                        ).forEach { (mode, label) ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { onThemeModeChanged(mode) },
+                                label = { Text(label) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -2259,7 +2769,7 @@ private fun SettingsScreen(
             SettingsAction(
                 icon = Icons.Rounded.Storage,
                 title = "本地数据库",
-                subtitle = "完全离线 · 数据结构版本 2",
+                subtitle = "完全离线 · 数据结构版本 3",
                 onClick = {},
             )
         }
@@ -2307,6 +2817,58 @@ private fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteBank = false }) { Text("取消") }
+            },
+        )
+    }
+    if (showEditReminderMessage) {
+        var draft by remember(showEditReminderMessage) {
+            mutableStateOf(customReminderMessage)
+        }
+        AlertDialog(
+            onDismissRequest = { showEditReminderMessage = false },
+            title = { Text("编辑通知鼓励语") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "留空时，HOHO 会从数据库内置的 100 条鼓励语中每日随机选择，一轮内不会重复。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { if (it.length <= 100) draft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("自定义鼓励语") },
+                        supportingText = { Text("${draft.length}/100") },
+                        minLines = 3,
+                        maxLines = 5,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        customReminderMessage = draft.trim()
+                        settingsPreferences.edit()
+                            .putString("custom_reminder_message", customReminderMessage)
+                            .remove("reminder_message_date")
+                            .remove("reminder_message_text")
+                            .apply()
+                        showEditReminderMessage = false
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        customReminderMessage = ""
+                        settingsPreferences.edit()
+                            .remove("custom_reminder_message")
+                            .remove("reminder_message_date")
+                            .remove("reminder_message_text")
+                            .apply()
+                        showEditReminderMessage = false
+                    },
+                ) { Text("恢复系统随机") }
             },
         )
     }

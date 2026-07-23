@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.data.dao.QuestionDao
+import com.example.data.model.EncouragementMessageDefaults
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.QuestionParser
@@ -70,6 +71,9 @@ class QuestionRepository(
     suspend fun resetErrorProgress(bank: String) =
         questionDao.resetErrorProgress(bank)
 
+    suspend fun resetFavorites(bank: String) =
+        questionDao.resetFavorites(bank)
+
     suspend fun resetAllProgress(bank: String) =
         questionDao.resetAllProgress(bank)
 
@@ -80,5 +84,11 @@ class QuestionRepository(
             .use { it.readText() }
         val questions = QuestionParser.parse(raw, "机器人题库")
         questionDao.insertQuestions(questions)
+    }
+
+    suspend fun prepopulateEncouragementsIfEmpty() {
+        if (questionDao.getEncouragementCount() == 0) {
+            questionDao.insertEncouragementMessages(EncouragementMessageDefaults.all)
+        }
     }
 }

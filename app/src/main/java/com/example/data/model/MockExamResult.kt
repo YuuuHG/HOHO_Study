@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -11,5 +12,9 @@ data class MockExamResult(
     val correctAnswers: Int,
     val durationSeconds: Int,
     val category: String = "综合模拟",
-    val bank: String = "机器人题库"
-)
+    val bank: String = "机器人题库",
+    @ColumnInfo(defaultValue = "'[]'") val detailsJson: String = "[]",
+) {
+    fun getQuestionSnapshots(): List<ExamQuestionSnapshot> =
+        ExamSnapshotCodec.decode(detailsJson)
+}

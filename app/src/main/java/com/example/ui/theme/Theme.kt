@@ -32,6 +32,12 @@ private val LightColorScheme = lightColorScheme(
     error = HohoError,
 )
 
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

@@ -5,11 +5,14 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
+import com.example.data.model.ExamQuestionSnapshot
+import com.example.data.model.ExamSnapshotCodec
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.QuestionParser
 import com.example.data.model.StudyDay
 import com.example.data.repository.QuestionRepository
+import com.example.reminder.ReminderScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -119,6 +122,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 repository.prepopulateIfEmpty()
                 preferences.edit().putBoolean("initial_questions_seeded", true).apply()
             }
+            repository.prepopulateEncouragementsIfEmpty()
         }
     }
 
@@ -494,6 +498,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                     .put("durationSeconds", result.durationSeconds)
                     .put("category", result.category)
                     .put("bank", result.bank)
+                    .put("detailsJson", result.detailsJson)
             )
         }
         val studyDaysJson = JSONArray()
@@ -507,12 +512,23 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                     .put("examCount", day.examCount)
             )
         }
+        val settingsJson = JSONObject()
+            .put("themeMode", preferences.getString("theme_mode", "SYSTEM"))
+            .put("fontScale", preferences.getFloat("font_scale", 1f).toDouble())
+            .put("dailyReminder", preferences.getBoolean("daily_reminder", true))
+            .put("reminderHour", preferences.getInt("reminder_hour", 20))
+            .put("reminderMinute", preferences.getInt("reminder_minute", 30))
+            .put(
+                "customReminderMessage",
+                preferences.getString("custom_reminder_message", "").orEmpty(),
+            )
         return JSONObject()
-            .put("schemaVersion", 2)
+            .put("schemaVersion", 3)
             .put("exportedAt", System.currentTimeMillis())
             .put("questions", questionsJson)
             .put("examResults", resultsJson)
             .put("studyDays", studyDaysJson)
+            .put("settings", settingsJson)
             .toString(2)
     }
 
@@ -540,6 +556,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                             durationSeconds = item.optInt("durationSeconds", 0),
                             category = item.optString("category", "综合模拟"),
                             bank = item.optString("bank", "机器人题库"),
+                            detailsJson = item.optString("detailsJson", "[]"),
                         )
                     )
                 }
@@ -552,6 +569,28 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                         answered = item.optInt("answeredCount", 0),
                         correct = item.optInt("correctCount", 0),
                         exams = item.optInt("examCount", 0),
+                    )
+                }
+                root.optJSONObject("settings")?.let { settings ->
+                    val reminderEnabled = settings.optBoolean("dailyReminder", true)
+                    val reminderHour = settings.optInt("reminderHour", 20)
+                    val reminderMinute = settings.optInt("reminderMinute", 30)
+                    preferences.edit()
+                        .putString("theme_mode", settings.optString("themeMode", "SYSTEM"))
+                        .putFloat("font_scale", settings.optDouble("fontScale", 1.0).toFloat())
+                        .putBoolean("daily_reminder", reminderEnabled)
+                        .putInt("reminder_hour", reminderHour)
+                        .putInt("reminder_minute", reminderMinute)
+                        .putString(
+                            "custom_reminder_message",
+                            settings.optString("customReminderMessage", ""),
+                        )
+                        .apply()
+                    ReminderScheduler.setEnabled(
+                        getApplication<Application>(),
+                        reminderEnabled,
+                        reminderHour,
+                        reminderMinute,
                     )
                 }
                 _importResultState.value =
@@ -646,10 +685,22 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         var correctCount = 0
 
         viewModelScope.launch {
+            val snapshots = mutableListOf<ExamQuestionSnapshot>()
             questions.forEach { question ->
                 val userSelection = answers[question.id] ?: emptyList()
                 val isCorrect = question.isAnswerCorrect(userSelection)
                 if (isCorrect) correctCount++
+                snapshots += ExamQuestionSnapshot(
+                    questionId = question.id,
+                    text = question.text,
+                    options = question.getOptionsList(),
+                    correctAnswer = question.correctAnswer,
+                    explanation = question.explanation,
+                    category = question.category,
+                    type = question.type,
+                    selectedAnswers = userSelection,
+                    isCorrect = isCorrect,
+                )
 
                 // Update original question history if user answered
                 if (userSelection.isNotEmpty()) {
@@ -675,7 +726,8 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 correctAnswers = correctCount,
                 durationSeconds = timeSpentSeconds,
                 category = "综合模拟",
-                bank = _selectedBank.value
+                bank = _selectedBank.value,
+                detailsJson = ExamSnapshotCodec.encode(snapshots),
             )
             repository.insertMockExamResult(examResult)
             repository.recordStudy(
@@ -714,6 +766,12 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     fun resetErrorProgress() {
         viewModelScope.launch {
             repository.resetErrorProgress(_selectedBank.value)
+        }
+    }
+
+    fun resetFavorites() {
+        viewModelScope.launch {
+            repository.resetFavorites(_selectedBank.value)
         }
     }
 

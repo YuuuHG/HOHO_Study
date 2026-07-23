@@ -1,6 +1,7 @@
 package com.example.data.dao
 
 import androidx.room.*
+import com.example.data.model.EncouragementMessage
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.StudyDay
@@ -105,6 +106,18 @@ interface QuestionDao {
     @Query("UPDATE questions SET isError = 0, isMastered = 0, errorCount = 0 WHERE bank = :bank")
     suspend fun resetErrorProgress(bank: String)
 
+    @Query("UPDATE questions SET isFavorite = 0 WHERE bank = :bank")
+    suspend fun resetFavorites(bank: String)
+
     @Query("UPDATE questions SET answeredCount = 0, correctCount = 0, userSelectedAnswer = null, isLastAnswerCorrect = null, isError = 0, isMastered = 0, errorCount = 0 WHERE bank = :bank")
     suspend fun resetAllProgress(bank: String)
+
+    @Query("SELECT COUNT(*) FROM encouragement_messages")
+    suspend fun getEncouragementCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEncouragementMessages(messages: List<EncouragementMessage>)
+
+    @Query("SELECT * FROM encouragement_messages WHERE isEnabled = 1 AND id NOT IN (:excludedIds) ORDER BY RANDOM() LIMIT 1")
+    suspend fun getRandomEncouragement(excludedIds: List<Int>): EncouragementMessage?
 }

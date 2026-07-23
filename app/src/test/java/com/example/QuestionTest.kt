@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.data.model.Question
+import com.example.data.model.EncouragementMessageDefaults
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,5 +32,14 @@ class QuestionTest {
 
         assertTrue(question.isAnswerCorrect(listOf("正确")))
         assertFalse(question.isAnswerCorrect(listOf("错误")))
+    }
+
+    @Test
+    fun encouragementLibraryContainsOneHundredUniqueMessages() {
+        val messages = EncouragementMessageDefaults.all
+
+        assertEquals(100, messages.size)
+        assertEquals(100, messages.map { it.text }.distinct().size)
+        assertEquals(100, messages.map { it.id }.distinct().size)
     }
 }
