@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,8 +67,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -683,8 +682,11 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
     val categories by viewModel.allCategoriesFiltered.collectAsStateWithLifecycle()
     val selectedCategories by viewModel.selectedCategories.collectAsStateWithLifecycle()
+    val errorsOnly by viewModel.practiceErrorsOnly.collectAsStateWithLifecycle()
     val question = questions.getOrNull(currentIndex.coerceAtMost((questions.size - 1).coerceAtLeast(0)))
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
+    var showRestartDialog by remember { mutableStateOf(false) }
+    var practiceRoundKey by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier
@@ -706,52 +708,55 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box {
-                FilledTonalButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.Tune, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (selectedCategories.isEmpty()) "分类" else "${selectedCategories.size} 个分类")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("全部分类") },
-                        leadingIcon = {
-                            Checkbox(
-                                checked = selectedCategories.isEmpty(),
-                                onCheckedChange = null,
-                            )
-                        },
-                        onClick = { viewModel.clearCategories() },
-                    )
-                    categories.filter { it != "全部" }.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category) },
-                            leadingIcon = {
-                                Checkbox(
-                                    checked = category in selectedCategories,
-                                    onCheckedChange = null,
-                                )
-                            },
-                            onClick = { viewModel.toggleCategory(category) },
-                        )
-                    }
-                }
+            FilledTonalButton(onClick = { showCategoryDialog = true }) {
+                Icon(Icons.Rounded.Tune, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (selectedCategories.isEmpty()) "分类" else "${selectedCategories.size} 个分类")
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (errorsOnly) {
+                FilledTonalButton(
+                    onClick = viewModel::exitErrorPractice,
+                    shape = InnerShape,
+                ) {
+                    Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("错题专项 · ${questions.size} 道")
+                }
+            } else {
+                Text(
+                    "当前题组 · ${questions.size} 道",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { showRestartDialog = true }) {
+                Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("重新开始")
+            }
+        }
+
         if (question == null) {
             EmptyState(
                 emoji = "🦦",
-                title = "这个筛选下还没有题目",
-                subtitle = "换个分类，或在设置里导入题库。",
+                title = if (errorsOnly) "当前题库还没有错题" else "这个筛选下还没有题目",
+                subtitle = if (errorsOnly) {
+                    "先去完成一些练习，答错的题会自动加入错题专项。"
+                } else {
+                    "换个分类，或在设置里导入题库。"
+                },
             )
         } else {
             QuestionPracticeContent(
                 modifier = Modifier.weight(1f),
+                roundKey = practiceRoundKey * 2 + if (errorsOnly) 1 else 0,
                 question = question,
                 index = currentIndex,
                 total = questions.size,
@@ -764,11 +769,98 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
             )
         }
     }
+
+    if (showCategoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showCategoryDialog = false },
+            title = { Text("选择练习分类") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.clearCategories() }
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = selectedCategories.isEmpty(),
+                                onCheckedChange = { viewModel.clearCategories() },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("全部分类", modifier = Modifier.weight(1f))
+                        }
+                    }
+                    items(categories.filter { it != "全部" }) { category ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleCategory(category) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = category in selectedCategories,
+                                onCheckedChange = { viewModel.toggleCategory(category) },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                category,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCategoryDialog = false }) { Text("完成") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearCategories()
+                        showCategoryDialog = false
+                    },
+                ) { Text("清除筛选") }
+            },
+        )
+    }
+
+    if (showRestartDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestartDialog = false },
+            title = { Text("重新开始本轮练习？") },
+            text = {
+                Text("题目会回到当前题组的第 1 题；累计答题、正确率、错题和收藏记录都会保留。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.restartPracticeRound()
+                        practiceRoundKey++
+                        showRestartDialog = false
+                    },
+                ) { Text("从第 1 题开始") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestartDialog = false }) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable
 private fun QuestionPracticeContent(
     modifier: Modifier = Modifier,
+    roundKey: Int,
     question: Question,
     index: Int,
     total: Int,
@@ -779,17 +871,17 @@ private fun QuestionPracticeContent(
     onUpdate: (Question) -> Unit,
     onDelete: () -> Unit,
 ) {
-    var selected by remember(question.id) { mutableStateOf(setOf<String>()) }
-    var submitted by remember(question.id) { mutableStateOf(false) }
+    var selected by remember(question.id, roundKey) { mutableStateOf(setOf<String>()) }
+    var submitted by remember(question.id, roundKey) { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
-    var showFullQuestion by remember(question.id) { mutableStateOf(false) }
-    var showFullExplanation by remember(question.id) { mutableStateOf(false) }
+    var showFullQuestion by remember(question.id, roundKey) { mutableStateOf(false) }
+    var showFullExplanation by remember(question.id, roundKey) { mutableStateOf(false) }
     val isMultiple = question.type == "multiple"
     val correct = submitted && question.isAnswerCorrect(selected.toList())
     val options = remember(question.id, question.optionsRaw) { question.getOptionsList() }
     val optionsScrollState = rememberScrollState()
-    LaunchedEffect(question.id) {
+    LaunchedEffect(question.id, roundKey) {
         optionsScrollState.scrollTo(0)
     }
     val correctAnswerLabel = remember(question.id, question.correctAnswer, question.optionsRaw) {
@@ -1658,6 +1750,20 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                 Text("只看未掌握")
                 Switch(checked = unmasteredOnly, onCheckedChange = { unmasteredOnly = it })
             }
+            if (errors.isNotEmpty()) {
+                Button(
+                    onClick = {
+                        viewModel.startErrorPractice()
+                        viewModel.selectTab(QuizTab.PRACTICE)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = InnerShape,
+                ) {
+                    Icon(Icons.Rounded.School, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("开始错题专项 · ${errors.size} 道")
+                }
+            }
         }
         if (questions.isEmpty()) {
             EmptyState(
@@ -1676,7 +1782,11 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                viewModel.focusPracticeQuestion(question)
+                                if (mode == "errors") {
+                                    viewModel.focusErrorQuestion(question)
+                                } else {
+                                    viewModel.focusPracticeQuestion(question)
+                                }
                                 viewModel.selectTab(QuizTab.PRACTICE)
                             },
                         shape = InnerShape,

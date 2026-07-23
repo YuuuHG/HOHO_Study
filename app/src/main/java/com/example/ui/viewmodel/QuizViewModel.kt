@@ -58,6 +58,10 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     // Filters (Category only, as tags are ignored per user request)
     private val _selectedCategories = MutableStateFlow<Set<String>>(emptySet())
     val selectedCategories: StateFlow<Set<String>> = _selectedCategories.asStateFlow()
+    private val _practiceErrorsOnly = MutableStateFlow(
+        preferences.getBoolean("practice_errors_only", false)
+    )
+    val practiceErrorsOnly: StateFlow<Boolean> = _practiceErrorsOnly.asStateFlow()
 
     // Database Flows
     val allQuestions: StateFlow<List<Question>>
@@ -120,10 +124,12 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
     // Filtered questions for Practice mode belonging strictly to the selected bank and category
     val filteredQuestions: StateFlow<List<Question>> = combine(
-        allQuestions, _selectedBank, _selectedCategories
-    ) { questions, bank, categories ->
+        allQuestions, _selectedBank, _selectedCategories, _practiceErrorsOnly
+    ) { questions, bank, categories, errorsOnly ->
         questions.filter { q ->
-            q.bank == bank && (categories.isEmpty() || q.category in categories)
+            q.bank == bank &&
+                (categories.isEmpty() || q.category in categories) &&
+                (!errorsOnly || q.isError)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -186,6 +192,8 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _selectedBank.value = bank
         preferences.edit().putString("selected_bank", bank).apply()
         _selectedCategories.value = emptySet()
+        _practiceErrorsOnly.value = false
+        preferences.edit().putBoolean("practice_errors_only", false).apply()
         _currentPracticeIndex.value = 0
     }
 
@@ -230,8 +238,38 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun startErrorPractice() {
+        _practiceErrorsOnly.value = true
+        _selectedCategories.value = emptySet()
+        preferences.edit().putBoolean("practice_errors_only", true).apply()
+        _currentPracticeIndex.value = 0
+    }
+
+    fun focusErrorQuestion(question: Question) {
+        selectBank(question.bank)
+        _practiceErrorsOnly.value = true
+        _selectedCategories.value = emptySet()
+        preferences.edit()
+            .putBoolean("practice_errors_only", true)
+            .putInt(practiceQuestionKey(), question.id)
+            .apply()
+        viewModelScope.launch {
+            val questions = filteredQuestions.filter { it.isNotEmpty() }.first()
+            val index = questions.indexOfFirst { it.id == question.id }
+            if (index >= 0) setPracticeIndex(index)
+        }
+    }
+
+    fun exitErrorPractice() {
+        _practiceErrorsOnly.value = false
+        preferences.edit().putBoolean("practice_errors_only", false).apply()
+        _currentPracticeIndex.value = 0
+    }
+
     private fun practiceQuestionKey(): String =
-        "practice_question_id_${_selectedBank.value}_${_selectedCategories.value.sorted().joinToString("_")}"
+        "practice_question_id_${_selectedBank.value}_" +
+            "${if (_practiceErrorsOnly.value) "errors" else "all"}_" +
+            _selectedCategories.value.sorted().joinToString("_")
 
     // Practice controls
     fun nextPracticeQuestion() {
@@ -262,6 +300,14 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             _currentPracticeIndex.value = 0
             practiceIndexMap[_selectedBank.value] = 0
+        }
+    }
+
+    fun restartPracticeRound() {
+        _currentPracticeIndex.value = 0
+        practiceIndexMap[_selectedBank.value] = 0
+        filteredQuestions.value.firstOrNull()?.let {
+            preferences.edit().putInt(practiceQuestionKey(), it.id).apply()
         }
     }
 
