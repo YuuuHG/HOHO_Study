@@ -8,6 +8,7 @@ import com.example.data.AppDatabase
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.QuestionParser
+import com.example.data.model.StudyDay
 import com.example.data.repository.QuestionRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class QuizTab {
     HOME,
@@ -59,6 +63,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     val allQuestions: StateFlow<List<Question>>
     val allBanks: StateFlow<List<String>>
     val allMockExamResults: StateFlow<List<MockExamResult>>
+    val allStudyDays: StateFlow<List<StudyDay>>
 
     // Indices for Practice mode (separate index kept per question bank)
     private val practiceIndexMap = mutableMapOf<String, Int>()
@@ -99,6 +104,9 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         allMockExamResults = repository.mockExamResults
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        allStudyDays = repository.studyDays
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         // Prepopulate if empty
@@ -161,6 +169,12 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         allMockExamResults, _selectedBank
     ) { results, bank ->
         results.filter { r -> r.bank == bank }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studyDaysFiltered: StateFlow<List<StudyDay>> = combine(
+        allStudyDays, _selectedBank
+    ) { days, bank ->
+        days.filter { it.bank == bank }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectTab(tab: QuizTab) {
@@ -266,6 +280,12 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             repository.updateQuestion(updated)
+            repository.recordStudy(
+                dateKey = currentDateKey(),
+                bank = question.bank,
+                answered = 1,
+                correct = if (isCorrect) 1 else 0,
+            )
         }
     }
 
@@ -430,11 +450,23 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                     .put("bank", result.bank)
             )
         }
+        val studyDaysJson = JSONArray()
+        allStudyDays.value.forEach { day ->
+            studyDaysJson.put(
+                JSONObject()
+                    .put("dateKey", day.dateKey)
+                    .put("bank", day.bank)
+                    .put("answeredCount", day.answeredCount)
+                    .put("correctCount", day.correctCount)
+                    .put("examCount", day.examCount)
+            )
+        }
         return JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
             .put("exportedAt", System.currentTimeMillis())
             .put("questions", questionsJson)
             .put("examResults", resultsJson)
+            .put("studyDays", studyDaysJson)
             .toString(2)
     }
 
@@ -449,6 +481,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 repository.replaceQuestions(questions)
                 repository.clearMockExamResults()
+                repository.clearStudyDays()
                 val results = root.optJSONArray("examResults") ?: JSONArray()
                 for (index in 0 until results.length()) {
                     val item = results.getJSONObject(index)
@@ -464,7 +497,19 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
-                _importResultState.value = "已恢复 ${questions.size} 道题和 ${results.length()} 条考试记录"
+                val studyDays = root.optJSONArray("studyDays") ?: JSONArray()
+                for (index in 0 until studyDays.length()) {
+                    val item = studyDays.getJSONObject(index)
+                    repository.recordStudy(
+                        dateKey = item.optString("dateKey"),
+                        bank = item.optString("bank", "机器人题库"),
+                        answered = item.optInt("answeredCount", 0),
+                        correct = item.optInt("correctCount", 0),
+                        exams = item.optInt("examCount", 0),
+                    )
+                }
+                _importResultState.value =
+                    "已恢复 ${questions.size} 道题、${results.length()} 条考试记录和 ${studyDays.length()} 天学习记录"
             } catch (error: Exception) {
                 _importResultState.value = "恢复失败：${error.localizedMessage ?: "文件格式不正确"}"
             }
@@ -587,6 +632,13 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 bank = _selectedBank.value
             )
             repository.insertMockExamResult(examResult)
+            repository.recordStudy(
+                dateKey = currentDateKey(),
+                bank = _selectedBank.value,
+                answered = answers.values.count { it.isNotEmpty() },
+                correct = correctCount,
+                exams = 1,
+            )
         }
     }
 
@@ -621,4 +673,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
             _currentPracticeIndex.value = 0
         }
     }
+
+    private fun currentDateKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -111,11 +112,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
 import com.example.data.model.Question
+import com.example.data.model.StudyDay
 import com.example.reminder.ReminderScheduler
 import com.example.ui.viewmodel.ExamState
 import com.example.ui.viewmodel.QuizTab
 import com.example.ui.viewmodel.QuizViewModel
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -271,16 +274,17 @@ private fun HomeScreen(viewModel: QuizViewModel) {
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentPracticeIndex.collectAsStateWithLifecycle()
     val examResults by viewModel.mockExamResultsFiltered.collectAsStateWithLifecycle()
+    val studyDays by viewModel.studyDaysFiltered.collectAsStateWithLifecycle()
     val bankQuestions = remember(allQuestions, selectedBank) {
         allQuestions.filter { it.bank == selectedBank }
     }
     val answered = bankQuestions.sumOf { it.answeredCount }
     val correct = bankQuestions.sumOf { it.correctCount }
     val accuracy = if (answered == 0) 0 else correct * 100 / answered
-    val todayStart = remember {
-        System.currentTimeMillis() / 86_400_000L * 86_400_000L
+    val todayKey = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
-    val todayCount = bankQuestions.filter { it.timestamp >= todayStart }.sumOf { it.answeredCount }
+    val todayCount = studyDays.firstOrNull { it.dateKey == todayKey }?.answeredCount ?: 0
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -374,12 +378,19 @@ private fun HomeScreen(viewModel: QuizViewModel) {
 
         item {
             SectionTitle("今日概览", "查看全部统计")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("今日题量", todayCount.toString(), "题", Modifier.weight(1f))
                 StatCard("累计答题", answered.toString(), "次", Modifier.weight(1f))
                 StatCard("正确率", accuracy.toString(), "%", Modifier.weight(1f))
             }
+        }
+
+        item {
+            MonthlyStudyCalendar(
+                studyDays = studyDays,
+                bank = selectedBank,
+            )
         }
 
         item {
@@ -431,8 +442,8 @@ private fun StatCard(
 ) {
     Card(modifier = modifier, shape = InnerShape) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 label,
@@ -440,7 +451,10 @@ private fun StatCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 Text(
                     value,
                     style = MaterialTheme.typography.titleLarge,
@@ -448,10 +462,197 @@ private fun StatCard(
                 )
                 Text(
                     unit,
+                    modifier = Modifier.padding(bottom = 2.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyStudyCalendar(
+    studyDays: List<StudyDay>,
+    bank: String,
+) {
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    val month = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val year = month.get(Calendar.YEAR)
+    val monthNumber = month.get(Calendar.MONTH) + 1
+    val daysInMonth = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val firstDayOffset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val monthPrefix = String.format(Locale.US, "%04d-%02d", year, monthNumber)
+    val dayData = remember(studyDays, monthPrefix) {
+        studyDays
+            .filter { it.dateKey.startsWith(monthPrefix) }
+            .associateBy { it.dateKey }
+    }
+    val monthlyAnswered = dayData.values.sumOf { it.answeredCount }
+    val activeDays = dayData.values.count { it.answeredCount > 0 || it.examCount > 0 }
+    val monthlyExams = dayData.values.sumOf { it.examCount }
+    val todayKey = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+    val weeks = ((firstDayOffset + daysInMonth + 6) / 7).coerceAtLeast(5)
+
+    Card(shape = OuterShape) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("本月学习", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        bank,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { monthOffset-- },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
+                    }
+                    Text(
+                        "$year 年 $monthNumber 月",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    IconButton(
+                        onClick = { monthOffset++ },
+                        modifier = Modifier.size(36.dp),
+                        enabled = monthOffset < 0,
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
+                    }
+                }
+            }
+
+            Surface(
+                shape = InnerShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "本月 $monthlyAnswered 题",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "学习 $activeDays 天 · 考试 $monthlyExams 次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
+                    Text(
+                        weekday,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(weeks) { week ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        repeat(7) { weekday ->
+                            val day = week * 7 + weekday - firstDayOffset + 1
+                            if (day !in 1..daysInMonth) {
+                                Spacer(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp),
+                                )
+                            } else {
+                                val dateKey =
+                                    String.format(Locale.US, "%s-%02d", monthPrefix, day)
+                                val answeredCount = dayData[dateKey]?.answeredCount ?: 0
+                                CalendarDayCell(
+                                    day = day,
+                                    answeredCount = answeredCount,
+                                    isToday = dateKey == todayKey,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDayCell(
+    day: Int,
+    answeredCount: Int,
+    isToday: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.height(44.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(27.dp),
+            shape = CircleShape,
+            color = when {
+                isToday -> MaterialTheme.colorScheme.primary
+                answeredCount > 0 -> MaterialTheme.colorScheme.primaryContainer
+                else -> Color.Transparent
+            },
+            contentColor = when {
+                isToday -> MaterialTheme.colorScheme.onPrimary
+                answeredCount > 0 -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    day.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isToday || answeredCount > 0) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Normal
+                    },
+                )
+            }
+        }
+        if (answeredCount > 0) {
+            Text(
+                "$answeredCount 题",
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -657,13 +858,15 @@ private fun QuestionPracticeContent(
             tonalElevation = 1.dp,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .width(4.dp)
-                        .height(64.dp)
+                        .fillMaxHeight()
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                 )
@@ -1194,18 +1397,26 @@ private fun ExamInProgressScreen(viewModel: QuizViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("第 ${index + 1} / ${questions.size} 题", fontWeight = FontWeight.SemiBold)
-            Surface(
-                shape = CircleShape,
-                color = if (secondsLeft < 300) MaterialTheme.colorScheme.errorContainer
-                else MaterialTheme.colorScheme.primaryContainer,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    formatTime(secondsLeft),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = if (secondsLeft < 300) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                )
+                TextButton(onClick = { showSubmit = true }) {
+                    Text("提前交卷")
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (secondsLeft < 300) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        formatTime(secondsLeft),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = if (secondsLeft < 300) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         LinearProgressIndicator(
@@ -1284,10 +1495,6 @@ private fun ExamInProgressScreen(viewModel: QuizViewModel) {
                 modifier = Modifier.weight(1f),
             ) { Text(if (index == questions.lastIndex) "交卷" else "下一题") }
         }
-        TextButton(
-            onClick = { showSubmit = true },
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) { Text("提前交卷") }
     }
     if (showSubmit) {
         AlertDialog(

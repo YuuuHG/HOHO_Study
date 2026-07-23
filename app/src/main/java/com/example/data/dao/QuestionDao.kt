@@ -3,6 +3,7 @@ package com.example.data.dao
 import androidx.room.*
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
+import com.example.data.model.StudyDay
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -21,6 +22,35 @@ interface QuestionDao {
 
     @Query("SELECT DISTINCT bank FROM questions WHERE bank IS NOT NULL AND bank != ''")
     fun getAllBanks(): Flow<List<String>>
+
+    @Query("SELECT * FROM study_days ORDER BY dateKey DESC")
+    fun getAllStudyDays(): Flow<List<StudyDay>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertStudyDay(studyDay: StudyDay)
+
+    @Query(
+        """
+        UPDATE study_days
+        SET answeredCount = answeredCount + :answered,
+            correctCount = correctCount + :correct,
+            examCount = examCount + :exams
+        WHERE dateKey = :dateKey AND bank = :bank
+        """
+    )
+    suspend fun incrementStudyDay(
+        dateKey: String,
+        bank: String,
+        answered: Int,
+        correct: Int,
+        exams: Int,
+    )
+
+    @Query("DELETE FROM study_days WHERE bank = :bank")
+    suspend fun deleteStudyDaysByBank(bank: String)
+
+    @Query("DELETE FROM study_days")
+    suspend fun clearStudyDays()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuestion(question: Question)
@@ -55,6 +85,9 @@ interface QuestionDao {
 
     @Query("DELETE FROM mock_exam_results")
     suspend fun clearMockExamResults()
+
+    @Query("DELETE FROM mock_exam_results WHERE bank = :bank")
+    suspend fun deleteMockExamResultsByBank(bank: String)
 
     @Query("DELETE FROM questions WHERE bank = :bank")
     suspend fun deleteBank(bank: String)
