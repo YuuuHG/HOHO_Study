@@ -11,7 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -133,6 +133,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -147,14 +150,51 @@ private data class TabItem(
 )
 
 private data class ConfettiParticle(
-    val xFraction: Float,
-    val delay: Float,
-    val drift: Float,
+    val originOffsetFraction: Float,
+    val delaySeconds: Float,
+    val direction: Float,
+    val spreadFraction: Float,
+    val riseHeightFraction: Float,
+    val fallDistanceFraction: Float,
+    val flutterSpeed: Float,
     val width: Float,
     val height: Float,
     val phase: Float,
+    val baseRotation: Float,
+    val riseRotation: Float,
+    val apexRotation: Float,
+    val fallRotation: Float,
+    val fadeRotation: Float,
     val color: Color,
 )
+
+private const val ConfettiSpraySeconds = 0.22f
+private const val ConfettiRiseSeconds = 1.45f
+private const val ConfettiApexSeconds = 0.40f
+private const val ConfettiFallSeconds = 3.20f
+private const val ConfettiFadeSeconds = 0.90f
+private const val ConfettiTotalSeconds =
+    ConfettiSpraySeconds +
+        ConfettiRiseSeconds +
+        ConfettiApexSeconds +
+        ConfettiFallSeconds +
+        ConfettiFadeSeconds
+
+private fun clampUnit(value: Float): Float = value.coerceIn(0f, 1f)
+
+private fun smoothStep(value: Float): Float {
+    val progress = clampUnit(value)
+    return progress * progress * (3f - 2f * progress)
+}
+
+private fun smootherStep(value: Float): Float {
+    val progress = clampUnit(value)
+    return progress * progress * progress *
+        (progress * (progress * 6f - 15f) + 10f)
+}
+
+private fun easeOutQuint(value: Float): Float =
+    1f - (1f - clampUnit(value)).pow(5f)
 
 @Composable
 fun QuizAppScreen(
@@ -271,14 +311,24 @@ private fun ConfettiCelebration(trigger: Int) {
             Color(0xFF53C7A1),
             Color(0xFF9B7EDE),
         )
-        List(44) {
+        List(56) { index ->
+            val direction = if (index % 2 == 0) -1f else 1f
             ConfettiParticle(
-                xFraction = random.nextFloat(),
-                delay = random.nextFloat() * 0.22f,
-                drift = random.nextFloat() * 70f + 18f,
-                width = random.nextFloat() * 8f + 5f,
-                height = random.nextFloat() * 15f + 10f,
+                originOffsetFraction = (random.nextFloat() - 0.5f) * 0.13f,
+                delaySeconds = random.nextFloat() * ConfettiSpraySeconds,
+                direction = direction,
+                spreadFraction = random.nextFloat() * 0.24f + 0.16f,
+                riseHeightFraction = random.nextFloat() * 0.16f + 0.38f,
+                fallDistanceFraction = random.nextFloat() * 0.13f + 0.27f,
+                flutterSpeed = random.nextFloat() * 2.5f + 2.2f,
+                width = random.nextFloat() * 4f + 4f,
+                height = random.nextFloat() * 7f + 9f,
                 phase = random.nextFloat() * (PI.toFloat() * 2f),
+                baseRotation = random.nextFloat() * 360f,
+                riseRotation = direction * (random.nextFloat() * 300f + 220f),
+                apexRotation = direction * (random.nextFloat() * 10f + 6f),
+                fallRotation = direction * (random.nextFloat() * 200f + 180f),
+                fadeRotation = direction * (random.nextFloat() * 14f + 10f),
                 color = colors[random.nextInt(colors.size)],
             )
         }
@@ -291,7 +341,10 @@ private fun ConfettiCelebration(trigger: Int) {
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1300, easing = LinearOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = (ConfettiTotalSeconds * 1000).roundToInt(),
+                    easing = LinearEasing,
+                ),
             )
         } finally {
             tone?.release()
@@ -300,28 +353,107 @@ private fun ConfettiCelebration(trigger: Int) {
 
     if (progress.value < 1f) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            particles.forEachIndexed { index, particle ->
-                val localProgress = ((progress.value - particle.delay) / (1f - particle.delay))
-                    .coerceIn(0f, 1f)
-                if (localProgress > 0f) {
-                    val startY = size.height * (0.50f + (index % 5) * 0.012f)
-                    val y = startY + size.height * 0.54f * localProgress
-                    val sway = sin(localProgress * PI.toFloat() * 2.4f + particle.phase)
-                    val x = size.width * particle.xFraction + sway * particle.drift
-                    rotate(
-                        degrees = localProgress * 420f + index * 17f,
-                        pivot = androidx.compose.ui.geometry.Offset(x, y),
-                    ) {
-                        drawRoundRect(
-                            color = particle.color.copy(alpha = 1f - localProgress * 0.2f),
-                            topLeft = androidx.compose.ui.geometry.Offset(x, y),
-                            size = androidx.compose.ui.geometry.Size(
-                                particle.width,
-                                particle.height,
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f),
+            val elapsedSeconds = progress.value * ConfettiTotalSeconds
+            val originY = size.height - 4.dp.toPx()
+            particles.forEach { particle ->
+                val localTime = elapsedSeconds - particle.delaySeconds
+                if (localTime < 0f) return@forEach
+
+                val riseEnd = ConfettiRiseSeconds
+                val apexEnd = riseEnd + ConfettiApexSeconds
+                val fallEnd = apexEnd + ConfettiFallSeconds
+                val fadeEnd = fallEnd + ConfettiFadeSeconds
+                if (localTime > fadeEnd) return@forEach
+
+                val originX = size.width *
+                    (0.5f + particle.originOffsetFraction)
+                val spread = size.width * particle.spreadFraction
+                val riseHeight = size.height * particle.riseHeightFraction
+                val fallDistance = size.height * particle.fallDistanceFraction
+                val apexRotation = if (ConfettiApexSeconds == 0f) {
+                    0f
+                } else {
+                    particle.apexRotation
+                }
+                var x = originX
+                var y = originY
+                var rotation = particle.baseRotation
+                var alpha = 1f
+
+                if (localTime <= riseEnd) {
+                    val phaseProgress = clampUnit(localTime / ConfettiRiseSeconds)
+                    val positionEase = easeOutQuint(phaseProgress)
+                    x += particle.direction * spread * positionEase
+                    y -= riseHeight * positionEase
+                    rotation += particle.riseRotation * smootherStep(phaseProgress)
+                } else if (localTime <= apexEnd) {
+                    val phaseProgress = clampUnit(
+                        (localTime - riseEnd) / ConfettiApexSeconds
+                    )
+                    val bufferEnvelope = sin(PI.toFloat() * phaseProgress)
+                    val drift = bufferEnvelope * sin(
+                        phaseProgress * PI.toFloat() + particle.phase
+                    )
+                    x += particle.direction * spread + drift * 5.dp.toPx()
+                    y -= riseHeight
+                    y += bufferEnvelope * 3.dp.toPx()
+                    rotation += particle.riseRotation +
+                        apexRotation * smoothStep(phaseProgress)
+                } else {
+                    val fallTime = localTime - apexEnd
+                    val fallProgress = clampUnit(fallTime / ConfettiFallSeconds)
+                    val descentEase = smootherStep(fallProgress)
+                    val flutterEnvelope = smoothStep(
+                        (fallProgress * 2.5f).coerceAtMost(1f)
+                    )
+                    val flutter = (
+                        sin(fallTime * particle.flutterSpeed + particle.phase) -
+                            sin(particle.phase)
+                        ) * 15.dp.toPx() * flutterEnvelope
+
+                    x += particle.direction * spread + flutter
+                    y -= riseHeight
+                    y += fallDistance * descentEase
+                    rotation += particle.riseRotation +
+                        apexRotation +
+                        particle.fallRotation * smootherStep(fallProgress)
+
+                    if (localTime > fallEnd) {
+                        val fadeProgress = clampUnit(
+                            (localTime - fallEnd) / ConfettiFadeSeconds
                         )
+                        alpha = 1f - smoothStep(fadeProgress)
+                        y += fallDistance * 0.16f * smoothStep(fadeProgress)
+                        rotation += particle.fadeRotation * smoothStep(fadeProgress)
                     }
+                }
+
+                val flipPhase =
+                    Math.toRadians((rotation * 0.82f).toDouble()) +
+                        particle.phase.toDouble()
+                val flip = 0.32f +
+                    abs(cos(flipPhase)).toFloat() * 0.68f
+                val particleWidth = particle.width.dp.toPx() * flip
+                val particleHeight = particle.height.dp.toPx()
+                rotate(
+                    degrees = rotation,
+                    pivot = androidx.compose.ui.geometry.Offset(x, y),
+                ) {
+                    drawRoundRect(
+                        color = particle.color.copy(alpha = alpha),
+                        topLeft = androidx.compose.ui.geometry.Offset(
+                            x - particleWidth / 2f,
+                            y - particleHeight / 2f,
+                        ),
+                        size = androidx.compose.ui.geometry.Size(
+                            particleWidth,
+                            particleHeight,
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                            2.dp.toPx(),
+                            2.dp.toPx(),
+                        ),
+                    )
                 }
             }
         }
