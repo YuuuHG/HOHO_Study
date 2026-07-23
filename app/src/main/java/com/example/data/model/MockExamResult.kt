@@ -1,0 +1,15 @@
+package com.example.data.model
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "mock_exam_results")
+data class MockExamResult(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val date: Long = System.currentTimeMillis(),
+    val totalQuestions: Int,
+    val correctAnswers: Int,
+    val durationSeconds: Int,
+    val category: String = "综合模拟",
+    val bank: String = "机器人题库"
+)

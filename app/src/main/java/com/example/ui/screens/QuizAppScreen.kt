@@ -1,0 +1,1767 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.content.ContextCompat
+import com.example.data.model.Question
+import com.example.reminder.ReminderScheduler
+import com.example.ui.viewmodel.ExamState
+import com.example.ui.viewmodel.QuizTab
+import com.example.ui.viewmodel.QuizViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val OuterShape = RoundedCornerShape(24.dp)
+private val InnerShape = RoundedCornerShape(16.dp)
+
+private data class TabItem(
+    val tab: QuizTab,
+    val label: String,
+    val icon: ImageVector,
+)
+
+@Composable
+fun QuizAppScreen(viewModel: QuizViewModel = viewModel()) {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("hoho_preferences", Context.MODE_PRIVATE)
+    }
+    var fontScale by remember {
+        mutableFloatStateOf(preferences.getFloat("font_scale", 1f))
+    }
+    val baseDensity = LocalDensity.current
+
+    CompositionLocalProvider(
+        LocalDensity provides Density(baseDensity.density, fontScale)
+    ) {
+        QuizAppScaffold(
+            viewModel = viewModel,
+            fontScale = fontScale,
+            onFontScaleChanged = {
+                fontScale = it
+                preferences.edit().putFloat("font_scale", it).apply()
+            },
+        )
+    }
+}
+
+@Composable
+private fun QuizAppScaffold(
+    viewModel: QuizViewModel,
+    fontScale: Float,
+    onFontScaleChanged: (Float) -> Unit,
+) {
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            HohoTabBar(
+                selected = currentTab,
+                onSelected = viewModel::selectTab,
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            when (currentTab) {
+                QuizTab.HOME -> HomeScreen(viewModel)
+                QuizTab.PRACTICE -> PracticeScreen(viewModel)
+                QuizTab.EXAM -> ExamScreen(viewModel)
+                QuizTab.REVIEW -> ReviewScreen(viewModel)
+                QuizTab.SETTINGS -> SettingsScreen(
+                    viewModel = viewModel,
+                    fontScale = fontScale,
+                    onFontScaleChanged = onFontScaleChanged,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HohoTabBar(
+    selected: QuizTab,
+    onSelected: (QuizTab) -> Unit,
+) {
+    val tabs = remember {
+        listOf(
+            TabItem(QuizTab.HOME, "首页", Icons.Rounded.Home),
+            TabItem(QuizTab.PRACTICE, "练习", Icons.Rounded.School),
+            TabItem(QuizTab.EXAM, "考试", Icons.Rounded.Quiz),
+            TabItem(QuizTab.REVIEW, "复习", Icons.Rounded.Bookmark),
+            TabItem(QuizTab.SETTINGS, "设置", Icons.Rounded.Settings),
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(18.dp, RoundedCornerShape(32.dp)),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            tonalElevation = 3.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                tabs.forEach { item ->
+                    val isSelected = selected == item.tab
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.Transparent
+                        },
+                        contentColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        onClick = { onSelected(item.tab) },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(23.dp),
+                            )
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(viewModel: QuizViewModel) {
+    val allQuestions by viewModel.allQuestions.collectAsStateWithLifecycle()
+    val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val currentIndex by viewModel.currentPracticeIndex.collectAsStateWithLifecycle()
+    val examResults by viewModel.mockExamResultsFiltered.collectAsStateWithLifecycle()
+    val bankQuestions = remember(allQuestions, selectedBank) {
+        allQuestions.filter { it.bank == selectedBank }
+    }
+    val answered = bankQuestions.sumOf { it.answeredCount }
+    val correct = bankQuestions.sumOf { it.correctCount }
+    val accuracy = if (answered == 0) 0 else correct * 100 / answered
+    val todayStart = remember {
+        System.currentTimeMillis() / 86_400_000L * 86_400_000L
+    }
+    val todayCount = bankQuestions.filter { it.timestamp >= todayStart }.sumOf { it.answeredCount }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp, 18.dp, 20.dp, 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = "HOHO",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "好好刷题，慢慢变强",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    modifier = Modifier.size(58.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("🦦", fontSize = 31.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = OuterShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = "继续上次练习",
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
+                    )
+                    Text(
+                        text = selectedBank,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val total = bankQuestions.size.coerceAtLeast(1)
+                    LinearProgressIndicator(
+                        progress = { currentIndex.toFloat() / total },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "上次做到第 ${currentIndex + 1} 题",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        FilledTonalButton(
+                            onClick = { viewModel.selectTab(QuizTab.PRACTICE) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.onPrimary,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        ) {
+                            Text("继续")
+                            Icon(Icons.Rounded.ArrowForward, null)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionTitle("今日概览", "查看全部统计")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("今日题量", todayCount.toString(), "题", Modifier.weight(1f))
+                StatCard("累计答题", answered.toString(), "次", Modifier.weight(1f))
+                StatCard("正确率", accuracy.toString(), "%", Modifier.weight(1f))
+            }
+        }
+
+        item {
+            Card(shape = OuterShape) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("本题库学习情况", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "$selectedBank · ${bankQuestions.size} 道题",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.BarChart,
+                            null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    HorizontalDivider()
+                    Text(
+                        if (examResults.isEmpty()) {
+                            "完成第一次模拟考试后，这里会显示成绩趋势。"
+                        } else {
+                            "最近考试 ${examResults.first().correctAnswers * 100 / examResults.first().totalQuestions.coerceAtLeast(1)} 分 · 共 ${examResults.size} 次"
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(
+    label: String,
+    value: String,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier, shape = InnerShape) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    unit,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, trailing: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (trailing != null) {
+            Text(
+                trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PracticeScreen(viewModel: QuizViewModel) {
+    val questions by viewModel.filteredQuestions.collectAsStateWithLifecycle()
+    val currentIndex by viewModel.currentPracticeIndex.collectAsStateWithLifecycle()
+    val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val categories by viewModel.allCategoriesFiltered.collectAsStateWithLifecycle()
+    val selectedCategories by viewModel.selectedCategories.collectAsStateWithLifecycle()
+    val question = questions.getOrNull(currentIndex.coerceAtMost((questions.size - 1).coerceAtLeast(0)))
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("练习", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    selectedBank,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                FilledTonalButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.Tune, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (selectedCategories.isEmpty()) "分类" else "${selectedCategories.size} 个分类")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("全部分类") },
+                        leadingIcon = {
+                            Checkbox(
+                                checked = selectedCategories.isEmpty(),
+                                onCheckedChange = null,
+                            )
+                        },
+                        onClick = { viewModel.clearCategories() },
+                    )
+                    categories.filter { it != "全部" }.forEach { category ->
+                        DropdownMenuItem(
+                            text = { Text(category) },
+                            leadingIcon = {
+                                Checkbox(
+                                    checked = category in selectedCategories,
+                                    onCheckedChange = null,
+                                )
+                            },
+                            onClick = { viewModel.toggleCategory(category) },
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        if (question == null) {
+            EmptyState(
+                emoji = "🦦",
+                title = "这个筛选下还没有题目",
+                subtitle = "换个分类，或在设置里导入题库。",
+            )
+        } else {
+            QuestionPracticeContent(
+                question = question,
+                index = currentIndex,
+                total = questions.size,
+                onPrevious = viewModel::prevPracticeQuestion,
+                onNext = viewModel::nextPracticeQuestion,
+                onSubmit = { viewModel.submitPracticeAnswer(question, it) },
+                onFavorite = { viewModel.toggleFavorite(question) },
+                onUpdate = viewModel::updateQuestion,
+                onDelete = { viewModel.deleteQuestion(question) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuestionPracticeContent(
+    question: Question,
+    index: Int,
+    total: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSubmit: (List<String>) -> Unit,
+    onFavorite: () -> Unit,
+    onUpdate: (Question) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var selected by remember(question.id) { mutableStateOf(setOf<String>()) }
+    var submitted by remember(question.id) { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
+    val isMultiple = question.type == "multiple"
+    val correct = submitted && question.isAnswerCorrect(selected.toList())
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(question.id) {
+                var drag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = 0f },
+                    onHorizontalDrag = { _, amount -> drag += amount },
+                    onDragEnd = {
+                        if (drag < -90f) onNext()
+                        if (drag > 90f) onPrevious()
+                    },
+                )
+            }
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "第 ${index + 1} / $total 题",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row {
+                IconButton(onClick = onFavorite) {
+                    Icon(
+                        if (question.isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = "收藏题目",
+                        tint = if (question.isFavorite) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { showEdit = true }) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "编辑题目")
+                }
+                IconButton(onClick = { showDelete = true }) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除题目")
+                }
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { (index + 1).toFloat() / total.coerceAtLeast(1) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(CircleShape),
+        )
+
+        Card(shape = OuterShape) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = {},
+                        label = {
+                            Text(
+                                when (question.type) {
+                                    "multiple" -> "多选题"
+                                    "true_false" -> "判断题"
+                                    else -> "单选题"
+                                }
+                            )
+                        },
+                    )
+                    AssistChip(onClick = {}, label = { Text(question.category) })
+                    if (question.needsReview) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("待核对") },
+                        )
+                    }
+                }
+                Text(
+                    question.text,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        question.getOptionsList().forEachIndexed { optionIndex, option ->
+            QuestionOption(
+                letter = ('A' + optionIndex).toString(),
+                option = option,
+                question = question,
+                selected = option in selected,
+                submitted = submitted,
+                onClick = {
+                    if (submitted) return@QuestionOption
+                    if (isMultiple) {
+                        selected = if (option in selected) selected - option else selected + option
+                    } else {
+                        selected = setOf(option)
+                        submitted = true
+                        onSubmit(selected.toList())
+                    }
+                },
+            )
+        }
+
+        if (isMultiple && !submitted) {
+            Button(
+                onClick = {
+                    submitted = true
+                    onSubmit(selected.toList())
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = selected.isNotEmpty(),
+                shape = InnerShape,
+            ) {
+                Text("确认答案")
+            }
+        }
+
+        if (submitted) {
+            Card(
+                shape = OuterShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (correct) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    }
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        if (correct) "回答正确" else "回答错误",
+                        fontWeight = FontWeight.Bold,
+                        color = if (correct) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        question.explanation.ifBlank { "这道题暂时没有解析。" },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onPrevious,
+                modifier = Modifier.weight(1f),
+                shape = InnerShape,
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, null)
+                Text("上一题")
+            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier.weight(1f),
+                shape = InnerShape,
+            ) {
+                Text(if (index == total - 1) "完成本轮" else "下一题")
+                Icon(Icons.Rounded.ChevronRight, null)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+
+    if (showEdit) {
+        EditQuestionDialog(
+            question = question,
+            onDismiss = { showEdit = false },
+            onSave = {
+                onUpdate(it)
+                showEdit = false
+            },
+        )
+    }
+    if (showDelete) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            title = { Text("删除这道题？") },
+            text = { Text("删除后无法从错题和收藏记录中恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete()
+                        showDelete = false
+                    }
+                ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDelete = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun QuestionOption(
+    letter: String,
+    option: String,
+    question: Question,
+    selected: Boolean,
+    submitted: Boolean,
+    onClick: () -> Unit,
+) {
+    val correctOptions = remember(question.id) {
+        if (question.type == "multiple") {
+            question.correctAnswer.uppercase().mapNotNull { letterChar ->
+                question.getOptionsList().getOrNull(letterChar - 'A')
+            }.toSet()
+        } else {
+            setOf(question.correctAnswer)
+        }
+    }
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            submitted && option in correctOptions -> MaterialTheme.colorScheme.primaryContainer
+            submitted && selected -> MaterialTheme.colorScheme.errorContainer
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.surface
+        },
+        label = "answer option color",
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = InnerShape,
+        color = containerColor,
+        tonalElevation = if (selected) 2.dp else 0.dp,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                modifier = Modifier.size(34.dp),
+                shape = CircleShape,
+                color = if (selected || (submitted && option in correctOptions)) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+                contentColor = if (selected || (submitted && option in correctOptions)) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(letter, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(option, modifier = Modifier.weight(1f))
+            if (submitted && option in correctOptions) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditQuestionDialog(
+    question: Question,
+    onDismiss: () -> Unit,
+    onSave: (Question) -> Unit,
+) {
+    var text by remember { mutableStateOf(question.text) }
+    var explanation by remember { mutableStateOf(question.explanation) }
+    var category by remember { mutableStateOf(question.category) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑题目") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("题干") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("分类") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = explanation,
+                    onValueChange = { explanation = it },
+                    label = { Text("解析") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                )
+                Text(
+                    "题型、选项和永久编号保持不变。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = text.isNotBlank(),
+                onClick = {
+                    onSave(
+                        question.copy(
+                            text = text.trim(),
+                            category = category.trim().ifBlank { "未分类" },
+                            explanation = explanation.trim(),
+                        )
+                    )
+                },
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun ExamScreen(viewModel: QuizViewModel) {
+    val examState by viewModel.examState.collectAsStateWithLifecycle()
+    when (examState) {
+        ExamState.IDLE -> ExamSetupScreen(viewModel)
+        ExamState.IN_PROGRESS -> ExamInProgressScreen(viewModel)
+        ExamState.FINISHED -> ExamResultScreen(viewModel)
+    }
+}
+
+@Composable
+private fun ExamSetupScreen(viewModel: QuizViewModel) {
+    val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    var singleCount by rememberSaveable { mutableIntStateOf(50) }
+    var trueFalseCount by rememberSaveable { mutableIntStateOf(50) }
+    var multipleCount by rememberSaveable { mutableIntStateOf(20) }
+    var duration by rememberSaveable { mutableIntStateOf(120) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        ScreenHeader("模拟考试", "$selectedBank · 百分制")
+        Card(
+            shape = OuterShape,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Timer,
+                    null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp),
+                )
+                Text("随机抽题，选项随机", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "时间结束自动交卷；未答题也可以提前提交。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Card(shape = OuterShape) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                StepperRow("单选题", singleCount, 5, 100) { singleCount = it }
+                HorizontalDivider()
+                StepperRow("判断题", trueFalseCount, 5, 100) { trueFalseCount = it }
+                HorizontalDivider()
+                StepperRow("多选题", multipleCount, 5, 50) { multipleCount = it }
+                HorizontalDivider()
+                StepperRow("考试时长", duration, 10, 180, "分钟") { duration = it }
+            }
+        }
+        Text(
+            "共 ${singleCount + trueFalseCount + multipleCount} 题",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = {
+                viewModel.startMockExam(
+                    singleCount = singleCount,
+                    trueFalseCount = trueFalseCount,
+                    multipleCount = multipleCount,
+                    durationMinutes = duration,
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp),
+            shape = InnerShape,
+        ) {
+            Text("开始考试", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun StepperRow(
+    label: String,
+    value: Int,
+    step: Int,
+    max: Int,
+    unit: String = "题",
+    onValueChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column {
+            Text(label, fontWeight = FontWeight.Medium)
+            Text(
+                "$value $unit",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledIconButton(
+                onClick = { onValueChange((value - step).coerceAtLeast(step)) },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Text("−")
+            }
+            Text(
+                value.toString(),
+                modifier = Modifier.width(52.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontWeight = FontWeight.Bold,
+            )
+            FilledIconButton(
+                onClick = { onValueChange((value + step).coerceAtMost(max)) },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Text("+")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamInProgressScreen(viewModel: QuizViewModel) {
+    val questions by viewModel.examQuestions.collectAsStateWithLifecycle()
+    val answers by viewModel.examAnswers.collectAsStateWithLifecycle()
+    val secondsLeft by viewModel.examTimeLeftSeconds.collectAsStateWithLifecycle()
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    var showSubmit by remember { mutableStateOf(false) }
+    val question = questions.getOrNull(index)
+
+    if (question == null) {
+        EmptyState("🦦", "正在准备试卷", "请稍候。")
+        return
+    }
+    val options = remember(question.id) { question.getOptionsList().shuffled() }
+    val selected = answers[question.id].orEmpty().toSet()
+    val isMultiple = question.type == "multiple"
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("第 ${index + 1} / ${questions.size} 题", fontWeight = FontWeight.SemiBold)
+            Surface(
+                shape = CircleShape,
+                color = if (secondsLeft < 300) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    formatTime(secondsLeft),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    color = if (secondsLeft < 300) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        LinearProgressIndicator(
+            progress = { (index + 1).toFloat() / questions.size.coerceAtLeast(1) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(CircleShape),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Card(shape = OuterShape) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        if (isMultiple) "多选题 · 选完后继续" else "单选 / 判断 · 选择即记录",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        question.text,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            options.forEachIndexed { optionIndex, option ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = InnerShape,
+                    color = if (option in selected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface,
+                    onClick = {
+                        viewModel.selectExamAnswer(
+                            questionId = question.id,
+                            answerOption = option,
+                            isSelected = option !in selected,
+                            isMultipleChoice = isMultiple,
+                        )
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            ('A' + optionIndex).toString(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(option, modifier = Modifier.weight(1f))
+                        if (option in selected) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { index = (index - 1).coerceAtLeast(0) },
+                modifier = Modifier.weight(1f),
+                enabled = index > 0,
+            ) { Text("上一题") }
+            Button(
+                onClick = {
+                    if (index < questions.lastIndex) index++ else showSubmit = true
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(if (index == questions.lastIndex) "交卷" else "下一题") }
+        }
+        TextButton(
+            onClick = { showSubmit = true },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) { Text("提前交卷") }
+    }
+    if (showSubmit) {
+        AlertDialog(
+            onDismissRequest = { showSubmit = false },
+            title = { Text("确认交卷？") },
+            text = { Text("还有 ${questions.count { answers[it.id].isNullOrEmpty() }} 道题未作答，仍可提交。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.submitMockExam()
+                        showSubmit = false
+                    }
+                ) { Text("确认交卷") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSubmit = false }) { Text("继续答题") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExamResultScreen(viewModel: QuizViewModel) {
+    val questions by viewModel.examQuestions.collectAsStateWithLifecycle()
+    val answers by viewModel.examAnswers.collectAsStateWithLifecycle()
+    val correctCount = questions.count { it.isAnswerCorrect(answers[it.id].orEmpty()) }
+    val score = if (questions.isEmpty()) 0 else correctCount * 100 / questions.size
+    val message = when {
+        score == 100 -> "满分！今天的你闪闪发光"
+        score >= 90 -> "做得很棒，保持住"
+        score >= 80 -> "状态很好，再稳一点"
+        score >= 70 -> "正在进步，继续加油"
+        score >= 60 -> "已经及格，再接再厉"
+        else -> "不要灰心，错题就是方向"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Card(
+                shape = OuterShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(if (score >= 60) "🦦⭐" else "🦦", fontSize = 52.sp)
+                    Text("$score 分", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("答对 $correctCount / ${questions.size} 题")
+                }
+            }
+        }
+        item { SectionTitle("答案与解析") }
+        items(questions, key = { it.id }) { question ->
+            val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
+            Card(shape = InnerShape) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        if (isCorrect) "回答正确" else "回答错误",
+                        color = if (isCorrect) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(question.text, fontWeight = FontWeight.Medium)
+                    Text(
+                        "正确答案：${question.correctAnswer}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        question.explanation.ifBlank { "暂无解析" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            Button(
+                onClick = { viewModel.quitMockExam() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = InnerShape,
+            ) { Text("返回考试首页") }
+        }
+    }
+}
+
+@Composable
+private fun ReviewScreen(viewModel: QuizViewModel) {
+    val errors by viewModel.errorQuestionsFiltered.collectAsStateWithLifecycle()
+    val favorites by viewModel.favoriteQuestionsFiltered.collectAsStateWithLifecycle()
+    var mode by rememberSaveable { mutableStateOf("errors") }
+    var unmasteredOnly by rememberSaveable { mutableStateOf(true) }
+    val source = if (mode == "errors") errors else favorites
+    val questions = if (mode == "errors" && unmasteredOnly) source.filterNot { it.isMastered } else source
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ScreenHeader("复习", "错题历史永久保留，答对后标记已掌握")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(
+                selected = mode == "errors",
+                onClick = { mode = "errors" },
+                label = { Text("错题 ${errors.size}") },
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = mode == "favorites",
+                onClick = { mode = "favorites" },
+                label = { Text("收藏 ${favorites.size}") },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (mode == "errors") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("只看未掌握")
+                Switch(checked = unmasteredOnly, onCheckedChange = { unmasteredOnly = it })
+            }
+        }
+        if (questions.isEmpty()) {
+            EmptyState(
+                emoji = "🦦",
+                title = if (mode == "errors") "这里暂时没有未掌握错题" else "还没有收藏题目",
+                subtitle = "继续刷题，HOHO 会帮你整理。",
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 18.dp),
+            ) {
+                items(questions, key = { it.id }) { question ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.focusPracticeQuestion(question)
+                                viewModel.selectTab(QuizTab.PRACTICE)
+                            },
+                        shape = InnerShape,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    question.category,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    if (question.isMastered) "已掌握" else "错 ${question.errorCount} 次",
+                                    color = if (question.isMastered) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Text(
+                                question.text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (mode == "errors" && errors.isNotEmpty()) {
+            OutlinedButton(
+                onClick = viewModel::resetErrorProgress,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null)
+                Spacer(Modifier.width(8.dp))
+                Text("重置当前题库错题记录")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    viewModel: QuizViewModel,
+    fontScale: Float,
+    onFontScaleChanged: (Float) -> Unit,
+) {
+    val context = LocalContext.current
+    val settingsPreferences = remember {
+        context.getSharedPreferences("hoho_preferences", Context.MODE_PRIVATE)
+    }
+    var reminderEnabled by remember {
+        mutableStateOf(settingsPreferences.getBoolean("daily_reminder", true))
+    }
+    val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val banks by viewModel.allBanks.collectAsStateWithLifecycle()
+    val questions by viewModel.allQuestions.collectAsStateWithLifecycle()
+    val status by viewModel.importResultState.collectAsStateWithLifecycle()
+    var showCreateBank by remember { mutableStateOf(false) }
+    var showDeleteBank by remember { mutableStateOf(false) }
+    var backupContent by remember { mutableStateOf("") }
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer ->
+                writer.write(backupContent)
+            }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
+                viewModel.restoreBackup(reader.readText())
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
+                viewModel.importQuestions(reader.readText(), selectedBank)
+            }
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            reminderEnabled = true
+            settingsPreferences.edit().putBoolean("daily_reminder", true).apply()
+            ReminderScheduler.setEnabled(context, true)
+        }
+    }
+    val bankQuestions = questions.filter { it.bank == selectedBank }
+    val answered = bankQuestions.sumOf { it.answeredCount }
+    val accuracy = if (answered == 0) 0 else bankQuestions.sumOf { it.correctCount } * 100 / answered
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp, 16.dp, 20.dp, 28.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
+    ) {
+        item { ScreenHeader("设置", "题库与应用偏好") }
+        item {
+            Card(
+                shape = OuterShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "当前正在使用",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                selectedBank,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "${bankQuestions.size} 道题 · 正确率 $accuracy%",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("🦦", fontSize = 38.sp)
+                    }
+                    HorizontalDivider()
+                    Text("直接切换题库", fontWeight = FontWeight.SemiBold)
+                    banks.forEach { bank ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = InnerShape,
+                            color = if (bank == selectedBank) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface,
+                            contentColor = if (bank == selectedBank) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                            onClick = { viewModel.selectBank(bank) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(15.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(bank, fontWeight = FontWeight.Medium)
+                                if (bank == selectedBank) Icon(Icons.Rounded.CheckCircle, null)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SettingsGroupTitle("题库", "创建、导入与维护")
+            SettingsAction(
+                icon = Icons.Rounded.Add,
+                title = "新建题库",
+                subtitle = "创建一个空题库，随后批量导入",
+                onClick = { showCreateBank = true },
+            )
+            SettingsAction(
+                icon = Icons.Rounded.UploadFile,
+                title = "导入到当前题库",
+                subtitle = "支持 JSON、TXT 和 Markdown",
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+            )
+            if (banks.size > 1) {
+                SettingsAction(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = "删除当前题库",
+                    subtitle = "同时删除进度、错题和考试记录",
+                    destructive = true,
+                    onClick = { showDeleteBank = true },
+                )
+            }
+        }
+        item {
+            SettingsGroupTitle("学习与提醒", "安排自己的节奏")
+            SettingsAction(
+                icon = Icons.Rounded.Notifications,
+                title = "每日目标与提醒",
+                subtitle = "每日 30 题 · 20:30 提醒",
+                onClick = {},
+                trailing = {
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { enabled ->
+                            if (
+                                enabled &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            } else {
+                                reminderEnabled = enabled
+                                settingsPreferences.edit()
+                                    .putBoolean("daily_reminder", enabled)
+                                    .apply()
+                                ReminderScheduler.setEnabled(context, enabled)
+                            }
+                        },
+                    )
+                },
+            )
+        }
+        item {
+            SettingsGroupTitle("外观", "阅读更舒服")
+            Card(shape = InnerShape) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("主题与字体", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "深色模式跟随系统 · 字号 ${(fontScale * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Slider(
+                        value = fontScale,
+                        onValueChange = onFontScaleChanged,
+                        valueRange = 0.9f..1.3f,
+                        steps = 3,
+                    )
+                }
+            }
+        }
+        item {
+            SettingsGroupTitle("数据与备份", "离线数据由你掌控")
+            SettingsAction(
+                icon = Icons.Rounded.Download,
+                title = "导出完整备份",
+                subtitle = "包含题库、进度、错题、收藏和考试记录",
+                onClick = {
+                    backupContent = viewModel.createBackup()
+                    val date = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                    backupLauncher.launch("HOHO-backup-$date.json")
+                },
+            )
+            SettingsAction(
+                icon = Icons.Rounded.Restore,
+                title = "从备份恢复",
+                subtitle = "用于手机、平板之间手动迁移",
+                onClick = { restoreLauncher.launch(arrayOf("application/json")) },
+            )
+            SettingsAction(
+                icon = Icons.Rounded.Storage,
+                title = "本地数据库",
+                subtitle = "完全离线 · 数据结构版本 1",
+                onClick = {},
+            )
+        }
+    }
+
+    if (showCreateBank) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateBank = false },
+            title = { Text("新建题库") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("题库名称") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        viewModel.createBank(name)
+                        showCreateBank = false
+                    },
+                ) { Text("创建") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateBank = false }) { Text("取消") }
+            },
+        )
+    }
+    if (showDeleteBank) {
+        AlertDialog(
+            onDismissRequest = { showDeleteBank = false },
+            title = { Text("删除“$selectedBank”？") },
+            text = { Text("该题库的做题进度、错题、收藏和考试记录也会一起删除。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteBank(selectedBank)
+                        showDeleteBank = false
+                    },
+                ) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteBank = false }) { Text("取消") }
+            },
+        )
+    }
+    if (status != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::clearImportResult,
+            title = { Text("数据处理结果") },
+            text = { Text(status.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearImportResult) { Text("知道了") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupTitle(title: String, subtitle: String) {
+    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsAction(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clickable(onClick = onClick),
+        shape = InnerShape,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = if (destructive) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (destructive) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, null)
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (destructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (trailing != null) trailing()
+            else Icon(Icons.Rounded.ChevronRight, null)
+        }
+    }
+}
+
+@Composable
+private fun ScreenHeader(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun EmptyState(emoji: String, title: String, subtitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(emoji, fontSize = 48.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            subtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+private fun formatTime(seconds: Int): String {
+    val minutes = seconds.coerceAtLeast(0) / 60
+    val remainder = seconds.coerceAtLeast(0) % 60
+    return "%02d:%02d".format(minutes, remainder)
+}
