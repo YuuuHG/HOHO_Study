@@ -487,7 +487,7 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -498,6 +498,7 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
                 Text("练习", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     selectedBank,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -539,7 +540,7 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
         if (question == null) {
             EmptyState(
                 emoji = "🦦",
@@ -548,6 +549,7 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
             )
         } else {
             QuestionPracticeContent(
+                modifier = Modifier.weight(1f),
                 question = question,
                 index = currentIndex,
                 total = questions.size,
@@ -564,6 +566,7 @@ private fun PracticeScreen(viewModel: QuizViewModel) {
 
 @Composable
 private fun QuestionPracticeContent(
+    modifier: Modifier = Modifier,
     question: Question,
     index: Int,
     total: Int,
@@ -578,12 +581,23 @@ private fun QuestionPracticeContent(
     var submitted by remember(question.id) { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var showFullQuestion by remember(question.id) { mutableStateOf(false) }
+    var showFullExplanation by remember(question.id) { mutableStateOf(false) }
     val isMultiple = question.type == "multiple"
     val correct = submitted && question.isAnswerCorrect(selected.toList())
+    val options = remember(question.id, question.optionsRaw) { question.getOptionsList() }
+    val correctAnswerLabel = remember(question.id, question.correctAnswer, question.optionsRaw) {
+        if (question.type == "multiple") {
+            question.correctAnswer.uppercase()
+        } else {
+            val answerIndex = options.indexOf(question.correctAnswer)
+            if (answerIndex >= 0) ('A' + answerIndex).toString() else question.correctAnswer
+        }
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
+            .fillMaxWidth()
             .pointerInput(question.id) {
                 var drag = 0f
                 detectHorizontalDragGestures(
@@ -594,9 +608,8 @@ private fun QuestionPracticeContent(
                         if (drag > 90f) onPrevious()
                     },
                 )
-            }
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -605,10 +618,12 @@ private fun QuestionPracticeContent(
         ) {
             Text(
                 "第 ${index + 1} / $total 题",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row {
-                IconButton(onClick = onFavorite) {
+                IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {
                     Icon(
                         if (question.isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         contentDescription = "收藏题目",
@@ -616,10 +631,10 @@ private fun QuestionPracticeContent(
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { showEdit = true }) {
+                IconButton(onClick = { showEdit = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Rounded.Edit, contentDescription = "编辑题目")
                 }
-                IconButton(onClick = { showDelete = true }) {
+                IconButton(onClick = { showDelete = true }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除题目")
                 }
             }
@@ -629,62 +644,97 @@ private fun QuestionPracticeContent(
             progress = { (index + 1).toFloat() / total.coerceAtLeast(1) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(5.dp)
                 .clip(CircleShape),
         )
 
-        Card(shape = OuterShape) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showFullQuestion = true },
+            shape = OuterShape,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(
-                        onClick = {},
-                        label = {
-                            Text(
-                                when (question.type) {
-                                    "multiple" -> "多选题"
-                                    "true_false" -> "判断题"
-                                    else -> "单选题"
-                                }
-                            )
-                        },
-                    )
-                    AssistChip(onClick = {}, label = { Text(question.category) })
-                    if (question.needsReview) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text("待核对") },
-                        )
-                    }
-                }
-                Text(
-                    question.text,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
                 )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when (question.type) {
+                                "multiple" -> "多选题"
+                                "true_false" -> "判断题"
+                                else -> "单选题"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "·  ${question.category}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (question.needsReview) {
+                            Text(
+                                "待核对",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    Text(
+                        question.text,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
-        question.getOptionsList().forEachIndexed { optionIndex, option ->
-            QuestionOption(
-                letter = ('A' + optionIndex).toString(),
-                option = option,
-                question = question,
-                selected = option in selected,
-                submitted = submitted,
-                onClick = {
-                    if (submitted) return@QuestionOption
-                    if (isMultiple) {
-                        selected = if (option in selected) selected - option else selected + option
-                    } else {
-                        selected = setOf(option)
-                        submitted = true
-                        onSubmit(selected.toList())
-                    }
-                },
-            )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            options.forEachIndexed { optionIndex, option ->
+                QuestionOption(
+                    modifier = Modifier.weight(1f),
+                    letter = ('A' + optionIndex).toString(),
+                    option = option,
+                    question = question,
+                    selected = option in selected,
+                    submitted = submitted,
+                    onClick = {
+                        if (submitted) return@QuestionOption
+                        if (isMultiple) {
+                            selected = if (option in selected) selected - option else selected + option
+                        } else {
+                            selected = setOf(option)
+                            submitted = true
+                            onSubmit(selected.toList())
+                        }
+                    },
+                )
+            }
         }
 
         if (isMultiple && !submitted) {
@@ -702,29 +752,42 @@ private fun QuestionPracticeContent(
         }
 
         if (submitted) {
-            Card(
+            Surface(
                 shape = OuterShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (correct) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    }
-                ),
+                color = if (correct) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.errorContainer
+                },
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        if (correct) "回答正确" else "回答错误",
-                        fontWeight = FontWeight.Bold,
-                        color = if (correct) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.error,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (correct) "回答正确" else "回答错误 · 正确答案 $correctAnswerLabel",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (correct) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                        if (question.explanation.length > 46) {
+                            TextButton(onClick = { showFullExplanation = true }) {
+                                Text("完整解析")
+                            }
+                        }
+                    }
                     Text(
                         question.explanation.ifBlank { "这道题暂时没有解析。" },
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -751,9 +814,38 @@ private fun QuestionPracticeContent(
                 Icon(Icons.Rounded.ChevronRight, null)
             }
         }
-        Spacer(Modifier.height(18.dp))
     }
 
+    if (showFullQuestion) {
+        AlertDialog(
+            onDismissRequest = { showFullQuestion = false },
+            title = { Text("题目全文") },
+            text = {
+                Text(
+                    question.text,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showFullQuestion = false }) { Text("知道了") }
+            },
+        )
+    }
+    if (showFullExplanation) {
+        AlertDialog(
+            onDismissRequest = { showFullExplanation = false },
+            title = { Text("完整解析") },
+            text = {
+                Text(
+                    question.explanation.ifBlank { "这道题暂时没有解析。" },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showFullExplanation = false }) { Text("知道了") }
+            },
+        )
+    }
     if (showEdit) {
         EditQuestionDialog(
             question = question,
@@ -786,6 +878,7 @@ private fun QuestionPracticeContent(
 
 @Composable
 private fun QuestionOption(
+    modifier: Modifier = Modifier,
     letter: String,
     option: String,
     question: Question,
@@ -811,39 +904,66 @@ private fun QuestionOption(
         },
         label = "answer option color",
     )
+    val markerColor = when {
+        submitted && option in correctOptions -> MaterialTheme.colorScheme.primary
+        submitted && selected -> MaterialTheme.colorScheme.error
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val markerContentColor = if (selected || (submitted && option in correctOptions)) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = InnerShape,
         color = containerColor,
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = if (selected || (submitted && option in correctOptions)) 1.dp else 0.dp,
         onClick = onClick,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Surface(
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(30.dp),
                 shape = CircleShape,
-                color = if (selected || (submitted && option in correctOptions)) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                contentColor = if (selected || (submitted && option in correctOptions)) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = markerColor,
+                contentColor = markerContentColor,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(letter, fontWeight = FontWeight.Bold)
+                    Text(
+                        letter,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
-            Text(option, modifier = Modifier.weight(1f))
+            Text(
+                option,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (submitted && option in correctOptions) {
-                Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            } else if (submitted && selected) {
+                Icon(
+                    Icons.Rounded.Close,
+                    null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
