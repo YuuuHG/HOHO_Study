@@ -12,13 +12,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -105,16 +109,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -153,28 +161,22 @@ private data class TabItem(
 private data class ConfettiParticle(
     val originOffsetFraction: Float,
     val delaySeconds: Float,
-    val direction: Float,
-    val spreadFraction: Float,
-    val riseHeightFraction: Float,
-    val fallDistanceFraction: Float,
+    val velocityXFraction: Float,
+    val velocityYFraction: Float,
+    val gravityFraction: Float,
     val flutterSpeed: Float,
+    val flutterAmplitude: Float,
     val width: Float,
     val height: Float,
     val phase: Float,
     val baseRotation: Float,
-    val riseRotation: Float,
-    val fallRotation: Float,
+    val angularVelocity: Float,
     val color: Color,
 )
 
 private const val ConfettiSpraySeconds = 0.22f
-private const val ConfettiRiseSeconds = 1.45f
-private const val ConfettiFallSeconds = 3.20f
-private const val ConfettiFadeSeconds = 0.90f
-private const val ConfettiTotalSeconds =
-    ConfettiSpraySeconds +
-        ConfettiRiseSeconds +
-        ConfettiFallSeconds
+private const val ConfettiMotionSeconds = 5.2f
+private const val ConfettiTotalSeconds = ConfettiSpraySeconds + ConfettiMotionSeconds
 
 private fun clampUnit(value: Float): Float = value.coerceIn(0f, 1f)
 
@@ -309,22 +311,19 @@ private fun ConfettiCelebration(trigger: Int) {
         )
         List(56) { index ->
             val direction = if (index % 2 == 0) -1f else 1f
-            val riseHeightFraction = random.nextFloat() * 0.16f + 0.38f
             ConfettiParticle(
                 originOffsetFraction = (random.nextFloat() - 0.5f) * 0.13f,
                 delaySeconds = random.nextFloat() * ConfettiSpraySeconds,
-                direction = direction,
-                spreadFraction = random.nextFloat() * 0.24f + 0.16f,
-                riseHeightFraction = riseHeightFraction,
-                fallDistanceFraction = riseHeightFraction *
-                    (random.nextFloat() * 0.08f + 0.88f),
+                velocityXFraction = direction * (random.nextFloat() * 0.16f + 0.10f),
+                velocityYFraction = -(random.nextFloat() * 0.28f + 1.05f),
+                gravityFraction = random.nextFloat() * 0.11f + 0.49f,
                 flutterSpeed = random.nextFloat() * 2.5f + 2.2f,
+                flutterAmplitude = random.nextFloat() * 8f + 8f,
                 width = random.nextFloat() * 4f + 4f,
                 height = random.nextFloat() * 7f + 9f,
                 phase = random.nextFloat() * (PI.toFloat() * 2f),
                 baseRotation = random.nextFloat() * 360f,
-                riseRotation = direction * (random.nextFloat() * 300f + 220f),
-                fallRotation = direction * (random.nextFloat() * 200f + 180f),
+                angularVelocity = direction * (random.nextFloat() * 145f + 105f),
                 color = colors[random.nextInt(colors.size)],
             )
         }
@@ -355,53 +354,34 @@ private fun ConfettiCelebration(trigger: Int) {
                 val localTime = elapsedSeconds - particle.delaySeconds
                 if (localTime < 0f) return@forEach
 
-                val riseEnd = ConfettiRiseSeconds
-                val fallEnd = riseEnd + ConfettiFallSeconds
-                if (localTime > fallEnd) return@forEach
+                if (localTime > ConfettiMotionSeconds) return@forEach
 
                 val originX = size.width *
                     (0.5f + particle.originOffsetFraction)
-                val spread = size.width * particle.spreadFraction
-                val riseHeight = size.height * particle.riseHeightFraction
-                val fallDistance = size.height * particle.fallDistanceFraction
-                var x = originX
-                var y = originY
-                var rotation = particle.baseRotation
-                var alpha = 1f
-
-                if (localTime <= riseEnd) {
-                    val phaseProgress = clampUnit(localTime / ConfettiRiseSeconds)
-                    val positionEase = easeOutQuint(phaseProgress)
-                    x += particle.direction * spread * positionEase
-                    y -= riseHeight * positionEase
-                    rotation += particle.riseRotation * smootherStep(phaseProgress)
-                } else {
-                    val fallTime = localTime - riseEnd
-                    val fallProgress = clampUnit(fallTime / ConfettiFallSeconds)
-                    val descentEase =
-                        0.14f * fallProgress + 0.86f * smoothStep(fallProgress)
-                    val flutterEnvelope = smoothStep(
-                        (fallProgress * 2.5f).coerceAtMost(1f)
-                    )
-                    val flutter = (
-                        sin(fallTime * particle.flutterSpeed + particle.phase) -
-                            sin(particle.phase)
-                        ) * 15.dp.toPx() * flutterEnvelope
-
-                    x += particle.direction * spread + flutter
-                    y -= riseHeight
-                    y += fallDistance * descentEase
-                    rotation += particle.riseRotation +
-                        particle.fallRotation * descentEase
-
-                    val fadeStart = ConfettiFallSeconds - ConfettiFadeSeconds
-                    if (fallTime > fadeStart) {
-                        val fadeProgress = clampUnit(
-                            (fallTime - fadeStart) / ConfettiFadeSeconds
-                        )
-                        alpha = 1f - smoothStep(fadeProgress)
-                    }
+                val flutter = (
+                    sin(localTime * particle.flutterSpeed + particle.phase) -
+                        sin(particle.phase)
+                    ) * particle.flutterAmplitude.dp.toPx()
+                val x = originX +
+                    size.width * particle.velocityXFraction * localTime +
+                    flutter
+                val y = originY +
+                    size.height * particle.velocityYFraction * localTime +
+                    0.5f * size.height * particle.gravityFraction *
+                    localTime * localTime
+                val verticalVelocity =
+                    particle.velocityYFraction + particle.gravityFraction * localTime
+                if (y >= size.height || x < -40.dp.toPx() || x > size.width + 40.dp.toPx()) {
+                    return@forEach
                 }
+                val fadeProgress = if (verticalVelocity > 0f) {
+                    clampUnit((y - size.height * 0.80f) / (size.height * 0.20f))
+                } else {
+                    0f
+                }
+                val alpha = 1f - smoothStep(fadeProgress)
+                val rotation =
+                    particle.baseRotation + particle.angularVelocity * localTime
 
                 val flipPhase =
                     Math.toRadians((rotation * 0.82f).toDouble()) +
@@ -449,65 +429,189 @@ private fun HohoTabBar(
             TabItem(QuizTab.SETTINGS, "设置", Icons.Rounded.Settings),
         )
     }
+    val selectedIndex = tabs.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
+    var barWidthPx by remember { mutableIntStateOf(0) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val slotWidthPx = if (barWidthPx > 0) barWidthPx / tabs.size.toFloat() else 0f
+    val targetOffsetPx = selectedIndex * slotWidthPx
+    val animatedOffsetPx by animateFloatAsState(
+        targetValue = if (dragging) dragOffsetPx else targetOffsetPx,
+        animationSpec = tween(durationMillis = 260),
+        label = "tab indicator",
+    )
+    LaunchedEffect(selectedIndex, slotWidthPx) {
+        if (!dragging) dragOffsetPx = selectedIndex * slotWidthPx
+    }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val tabShape = RoundedCornerShape(32.dp)
+    val capsuleShape = RoundedCornerShape(26.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(18.dp, RoundedCornerShape(32.dp)),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            tonalElevation = 3.dp,
+                .height(70.dp)
+                .shadow(18.dp, tabShape, ambientColor = Color(0x33245D9B))
+                .clip(tabShape)
+                .background(
+                    Brush.verticalGradient(
+                        if (isDark) {
+                            listOf(Color(0xE62A3545), Color(0xE61B2636))
+                        } else {
+                            listOf(Color(0xF8FFFFFF), Color(0xEDECF4FC))
+                        }
+                    )
+                )
+                .border(
+                    1.dp,
+                    if (isDark) Color.White.copy(alpha = 0.13f)
+                    else Color.White.copy(alpha = 0.92f),
+                    tabShape,
+                )
         ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .fillMaxSize()
+                    .padding(6.dp)
+                    .onSizeChanged { barWidthPx = it.width }
+                    .pointerInput(barWidthPx, selectedIndex) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragOffsetPx = selectedIndex * slotWidthPx
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                dragOffsetPx = (dragOffsetPx + amount)
+                                    .coerceIn(0f, slotWidthPx * (tabs.size - 1))
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragOffsetPx = selectedIndex * slotWidthPx
+                            },
+                            onDragEnd = {
+                                val destination = if (slotWidthPx == 0f) {
+                                    selectedIndex
+                                } else {
+                                    (dragOffsetPx / slotWidthPx)
+                                        .roundToInt()
+                                        .coerceIn(tabs.indices)
+                                }
+                                dragging = false
+                                onSelected(tabs[destination].tab)
+                            },
+                        )
+                    },
             ) {
+                if (slotWidthPx > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
+                            .width(with(LocalDensity.current) { slotWidthPx.toDp() })
+                            .fillMaxHeight()
+                            .shadow(8.dp, capsuleShape, ambientColor = Color(0x24235C96))
+                            .clip(capsuleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    if (isDark) {
+                                        listOf(Color(0xFFF4F0E8), Color(0xFFE4E8EE))
+                                    } else {
+                                        listOf(Color(0xFFFFFFFF), Color(0xFFF4F1E9))
+                                    }
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.88f), capsuleShape)
+                    )
+                }
+                Row(modifier = Modifier.fillMaxSize()) {
                 tabs.forEach { item ->
                     val isSelected = selected == item.tab
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp),
-                        shape = RoundedCornerShape(26.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.Transparent
-                        },
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        onClick = { onSelected(item.tab) },
+                            .fillMaxHeight()
+                            .clip(capsuleShape)
+                            .clickable { onSelected(item.tab) },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(23.dp),
+                                modifier = Modifier.size(25.dp),
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun HohoGlassCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = OuterShape,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (isDark) 8.dp else 12.dp,
+                shape = shape,
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.34f)
+                else Color(0x262A68A3),
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (isDark) {
+                        listOf(Color(0xE5263446), Color(0xE51A2637))
+                    } else {
+                        listOf(Color(0xF8FFFFFF), Color(0xEAF1F6FC))
+                    }
+                )
+            )
+            .border(
+                width = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.12f)
+                else Color.White.copy(alpha = 0.88f),
+                shape = shape,
+            ),
+        content = content,
+    )
+}
+
+@Composable
+private fun HohoGlassInnerSurface(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val clickableModifier = if (onClick == null) modifier else modifier.clickable(onClick = onClick)
+    HohoGlassCard(
+        modifier = clickableModifier,
+        shape = InnerShape,
+        content = content,
+    )
 }
 
 @Composable
@@ -568,11 +672,20 @@ private fun HomeScreen(viewModel: QuizViewModel) {
         }
 
         item {
-            Card(
-                shape = OuterShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(14.dp, OuterShape, ambientColor = Color(0x44245D9B))
+                    .clip(OuterShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                            )
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), OuterShape),
             ) {
                 Column(
                     modifier = Modifier.padding(22.dp),
@@ -644,11 +757,10 @@ private fun HomeScreen(viewModel: QuizViewModel) {
         }
 
         item {
-            Card(
+            HohoGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showExamHistory = true },
-                shape = OuterShape,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -1088,7 +1200,7 @@ private fun StatCard(
     unit: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier, shape = InnerShape) {
+    HohoGlassInnerSurface(modifier = modifier) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1149,7 +1261,7 @@ private fun MonthlyStudyCalendar(
     }
     val weeks = ((firstDayOffset + daysInMonth + 6) / 7).coerceAtLeast(5)
 
-    Card(shape = OuterShape) {
+    HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
@@ -1603,13 +1715,11 @@ private fun QuestionPracticeContent(
                 .clip(CircleShape),
         )
 
-        Surface(
+        HohoGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showFullQuestion = true },
             shape = OuterShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -1873,12 +1983,29 @@ private fun QuestionOption(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = InnerShape,
-        color = containerColor,
-        tonalElevation = if (selected || (submitted && option in correctOptions)) 1.dp else 0.dp,
-        onClick = onClick,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                if (selected || (submitted && option in correctOptions)) 7.dp else 3.dp,
+                InnerShape,
+                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+            )
+            .clip(InnerShape)
+            .background(containerColor)
+            .border(
+                1.dp,
+                when {
+                    submitted && option in correctOptions ->
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                    submitted && selected ->
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.42f)
+                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                    else -> Color.White.copy(alpha = 0.38f)
+                },
+                InnerShape,
+            )
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
@@ -2014,12 +2141,7 @@ private fun ExamSetupScreen(viewModel: QuizViewModel) {
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         ScreenHeader("模拟考试", "$selectedBank · 百分制")
-        Card(
-            shape = OuterShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-        ) {
+        HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2037,7 +2159,7 @@ private fun ExamSetupScreen(viewModel: QuizViewModel) {
                 )
             }
         }
-        Card(shape = OuterShape) {
+        HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2185,7 +2307,7 @@ private fun ExamInProgressScreen(viewModel: QuizViewModel) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(shape = OuterShape) {
+            HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2203,11 +2325,8 @@ private fun ExamInProgressScreen(viewModel: QuizViewModel) {
                 }
             }
             options.forEachIndexed { optionIndex, option ->
-                Surface(
+                HohoGlassInnerSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = InnerShape,
-                    color = if (option in selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surface,
                     onClick = {
                         viewModel.selectExamAnswer(
                             questionId = question.id,
@@ -2218,7 +2337,16 @@ private fun ExamInProgressScreen(viewModel: QuizViewModel) {
                     },
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (option in selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    Color.Transparent
+                                }
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -2313,12 +2441,7 @@ private fun ExamResultScreen(viewModel: QuizViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Card(
-                    shape = OuterShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    ),
-                ) {
+                HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2340,7 +2463,7 @@ private fun ExamResultScreen(viewModel: QuizViewModel) {
             item { SectionTitle("答案与解析") }
             items(questions, key = { it.id }) { question ->
                 val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
-                Card(shape = InnerShape) {
+                HohoGlassInnerSurface(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2436,7 +2559,7 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                 contentPadding = PaddingValues(bottom = 18.dp),
             ) {
                 items(questions, key = { it.id }) { question ->
-                    Card(
+                    HohoGlassInnerSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -2447,7 +2570,6 @@ private fun ReviewScreen(viewModel: QuizViewModel) {
                                 }
                                 viewModel.selectTab(QuizTab.PRACTICE)
                             },
-                        shape = InnerShape,
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -2614,12 +2736,7 @@ private fun SettingsScreen(
     ) {
         item { ScreenHeader("设置", "题库与应用偏好") }
         item {
-            Card(
-                shape = OuterShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                ),
-            ) {
+            HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -2762,11 +2879,10 @@ private fun SettingsScreen(
                     ).show()
                 },
             )
-            Card(
+            HohoGlassInnerSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showEditReminderMessage = true },
-                shape = InnerShape,
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -2811,7 +2927,7 @@ private fun SettingsScreen(
         }
         item {
             SettingsGroupTitle("外观", "阅读更舒服")
-            Card(modifier = Modifier.fillMaxWidth(), shape = InnerShape) {
+            HohoGlassInnerSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -3021,12 +3137,11 @@ private fun SettingsAction(
     destructive: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Card(
+    HohoGlassInnerSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
             .clickable(onClick = onClick),
-        shape = InnerShape,
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
