@@ -12,12 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -336,7 +337,7 @@ private fun ConfettiCelebration(trigger: Int) {
                 originXFraction = random.nextFloat() * 0.76f + 0.12f,
                 delaySeconds = random.nextFloat() * ConfettiSpraySeconds,
                 velocityXFraction = direction * (random.nextFloat() * 0.055f + 0.018f),
-                apexYFraction = random.nextFloat() * 0.10f + 0.28f,
+                apexYFraction = random.nextFloat() * 0.08f + 0.52f,
                 gravityFraction = random.nextFloat() * 0.08f + 0.40f,
                 flutterSpeed = random.nextFloat() * 1.8f + 2.0f,
                 flutterAmplitude = random.nextFloat() * 5f + 6f,
@@ -379,7 +380,10 @@ private fun ConfettiCelebration(trigger: Int) {
 
                 val originX = size.width * particle.originXFraction
                 val gravity = size.height * particle.gravityFraction
-                val apexY = size.height * particle.apexYFraction
+                // 硬限制最高点：中心不得进入屏幕顶部 52% 区域。
+                // 即使全屏尺寸、状态栏或导航栏发生变化，也不会再次飞到顶部。
+                val apexY = (size.height * particle.apexYFraction)
+                    .coerceAtLeast(size.height * 0.52f)
                 val launchVelocityY = -sqrt(
                     (2f * gravity * (originY - apexY)).coerceAtLeast(0f)
                 )
@@ -628,17 +632,17 @@ private fun HohoTabBar(
     }
     val selectedIndex = tabs.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     var barWidthPx by remember { mutableIntStateOf(0) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    val indicatorOffsetPx = remember { Animatable(0f) }
     val slotWidthPx = if (barWidthPx > 0) barWidthPx / tabs.size.toFloat() else 0f
     val targetOffsetPx = selectedIndex * slotWidthPx
-    val animatedOffsetPx by animateFloatAsState(
-        targetValue = if (dragging) dragOffsetPx else targetOffsetPx,
-        animationSpec = tween(durationMillis = 260),
-        label = "tab indicator",
-    )
     LaunchedEffect(selectedIndex, slotWidthPx) {
-        if (!dragging) dragOffsetPx = selectedIndex * slotWidthPx
+        if (!dragging && slotWidthPx > 0f) {
+            indicatorOffsetPx.animateTo(
+                targetValue = targetOffsetPx,
+                animationSpec = tween(durationMillis = 180),
+            )
+        }
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
     val tabShape = RoundedCornerShape(32.dp)
@@ -676,38 +680,56 @@ private fun HohoTabBar(
                     .padding(6.dp)
                     .onSizeChanged { barWidthPx = it.width }
                     .pointerInput(barWidthPx, selectedIndex) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragging = true
-                                dragOffsetPx = selectedIndex * slotWidthPx
-                            },
-                            onHorizontalDrag = { change, amount ->
-                                change.consume()
-                                dragOffsetPx = (dragOffsetPx + amount)
-                                    .coerceIn(0f, slotWidthPx * (tabs.size - 1))
-                            },
-                            onDragCancel = {
-                                dragging = false
-                                dragOffsetPx = selectedIndex * slotWidthPx
-                            },
-                            onDragEnd = {
-                                val destination = if (slotWidthPx == 0f) {
-                                    selectedIndex
-                                } else {
-                                    (dragOffsetPx / slotWidthPx)
-                                        .roundToInt()
-                                        .coerceIn(tabs.indices)
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (slotWidthPx <= 0f) return@awaitEachGesture
+                            indicatorOffsetPx.stop()
+                            indicatorOffsetPx.snapTo(selectedIndex * slotWidthPx)
+                            dragging = true
+                            var previousX = down.position.x
+                            var moved = false
+                            var pressed = true
+                            while (pressed) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull {
+                                    it.id == down.id
+                                } ?: break
+                                val delta = change.position.x - previousX
+                                if (delta != 0f) {
+                                    moved = true
+                                    indicatorOffsetPx.snapTo(
+                                        (indicatorOffsetPx.value + delta).coerceIn(
+                                            0f,
+                                            slotWidthPx * (tabs.size - 1),
+                                        )
+                                    )
+                                    change.consume()
                                 }
-                                dragging = false
+                                previousX = change.position.x
+                                pressed = change.pressed
+                            }
+                            val destination = (
+                                indicatorOffsetPx.value / slotWidthPx
+                                ).roundToInt().coerceIn(tabs.indices)
+                            dragging = false
+                            if (moved) {
                                 onSelected(tabs[destination].tab)
-                            },
-                        )
+                                indicatorOffsetPx.animateTo(
+                                    targetValue = destination * slotWidthPx,
+                                    animationSpec = tween(durationMillis = 160),
+                                )
+                            } else {
+                                indicatorOffsetPx.snapTo(selectedIndex * slotWidthPx)
+                            }
+                        }
                     },
             ) {
                 if (slotWidthPx > 0f) {
                     Box(
                         modifier = Modifier
-                            .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
+                            .offset {
+                                IntOffset(indicatorOffsetPx.value.roundToInt(), 0)
+                            }
                             .width(with(LocalDensity.current) { slotWidthPx.toDp() })
                             .fillMaxHeight()
                             .shadow(8.dp, capsuleShape, ambientColor = Color(0x24235C96))
@@ -2258,6 +2280,14 @@ private fun EditQuestionDialog(
     var text by remember { mutableStateOf(question.text) }
     var explanation by remember { mutableStateOf(question.explanation) }
     var category by remember { mutableStateOf(question.category) }
+    val originalOptions = remember(question.id, question.optionsRaw) {
+        question.getOptionsList()
+    }
+    var optionDrafts by remember(question.id, question.optionsRaw) {
+        mutableStateOf(originalOptions)
+    }
+    val optionsValid = optionDrafts.isNotEmpty() &&
+        optionDrafts.all { it.isNotBlank() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("编辑题目") },
@@ -2280,6 +2310,25 @@ private fun EditQuestionDialog(
                     label = { Text("分类") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text(
+                    "选项文字",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                optionDrafts.forEachIndexed { index, option ->
+                    OutlinedTextField(
+                        value = option,
+                        onValueChange = { updated ->
+                            optionDrafts = optionDrafts.toMutableList().also {
+                                it[index] = updated
+                            }
+                        },
+                        label = { Text("选项 ${'A' + index}") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 1,
+                        maxLines = 4,
+                    )
+                }
                 OutlinedTextField(
                     value = explanation,
                     onValueChange = { explanation = it },
@@ -2288,7 +2337,7 @@ private fun EditQuestionDialog(
                     minLines = 3,
                 )
                 Text(
-                    "题型、选项和永久编号保持不变。",
+                    "题型、选项顺序和永久编号保持不变；修改正确选项文字时，正确答案会同步更新。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2296,11 +2345,25 @@ private fun EditQuestionDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = text.isNotBlank(),
+                enabled = text.isNotBlank() && optionsValid,
                 onClick = {
+                    val cleanedOptions = optionDrafts.map { it.trim() }
+                    val originalCorrectIndex = originalOptions.indexOf(
+                        question.correctAnswer
+                    )
+                    val updatedCorrectAnswer = if (
+                        question.type != "multiple" &&
+                        originalCorrectIndex in cleanedOptions.indices
+                    ) {
+                        cleanedOptions[originalCorrectIndex]
+                    } else {
+                        question.correctAnswer
+                    }
                     onSave(
                         question.copy(
                             text = text.trim(),
+                            optionsRaw = cleanedOptions.joinToString("///"),
+                            correctAnswer = updatedCorrectAnswer,
                             category = category.trim().ifBlank { "未分类" },
                             explanation = explanation.trim(),
                         )
