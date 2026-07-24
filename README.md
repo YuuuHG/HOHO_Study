@@ -2,7 +2,7 @@
 
 HOHO 是一款离线优先的 Android 刷题应用，适合职业考试、课程复习和自建题库训练。应用采用蓝白简约界面，以“少打扰、进度不丢、题目可管理”为核心，不需要账号、网络服务或第三方 AI 密钥。
 
-当前版本：**v0.1.7**
+当前版本：**v0.1.8**
 
 ## 核心功能
 
@@ -107,4 +107,4 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ## 版本发布
 
-v0.1.0～v0.1.7 的 Release 文案位于 [`docs/releases`](docs/releases)，可以直接用于 GitHub Releases。
+v0.1.0～v0.1.8 的 Release 文案位于 [`docs/releases`](docs/releases)，可以直接用于 GitHub Releases。

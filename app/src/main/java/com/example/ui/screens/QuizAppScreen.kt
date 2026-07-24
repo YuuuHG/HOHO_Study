@@ -112,6 +112,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -162,23 +163,18 @@ private data class ConfettiParticle(
     val phase: Float,
     val baseRotation: Float,
     val riseRotation: Float,
-    val apexRotation: Float,
     val fallRotation: Float,
-    val fadeRotation: Float,
     val color: Color,
 )
 
 private const val ConfettiSpraySeconds = 0.22f
 private const val ConfettiRiseSeconds = 1.45f
-private const val ConfettiApexSeconds = 0.40f
 private const val ConfettiFallSeconds = 3.20f
 private const val ConfettiFadeSeconds = 0.90f
 private const val ConfettiTotalSeconds =
     ConfettiSpraySeconds +
         ConfettiRiseSeconds +
-        ConfettiApexSeconds +
-        ConfettiFallSeconds +
-        ConfettiFadeSeconds
+        ConfettiFallSeconds
 
 private fun clampUnit(value: Float): Float = value.coerceIn(0f, 1f)
 
@@ -313,22 +309,22 @@ private fun ConfettiCelebration(trigger: Int) {
         )
         List(56) { index ->
             val direction = if (index % 2 == 0) -1f else 1f
+            val riseHeightFraction = random.nextFloat() * 0.16f + 0.38f
             ConfettiParticle(
                 originOffsetFraction = (random.nextFloat() - 0.5f) * 0.13f,
                 delaySeconds = random.nextFloat() * ConfettiSpraySeconds,
                 direction = direction,
                 spreadFraction = random.nextFloat() * 0.24f + 0.16f,
-                riseHeightFraction = random.nextFloat() * 0.16f + 0.38f,
-                fallDistanceFraction = random.nextFloat() * 0.13f + 0.27f,
+                riseHeightFraction = riseHeightFraction,
+                fallDistanceFraction = riseHeightFraction *
+                    (random.nextFloat() * 0.08f + 0.88f),
                 flutterSpeed = random.nextFloat() * 2.5f + 2.2f,
                 width = random.nextFloat() * 4f + 4f,
                 height = random.nextFloat() * 7f + 9f,
                 phase = random.nextFloat() * (PI.toFloat() * 2f),
                 baseRotation = random.nextFloat() * 360f,
                 riseRotation = direction * (random.nextFloat() * 300f + 220f),
-                apexRotation = direction * (random.nextFloat() * 10f + 6f),
                 fallRotation = direction * (random.nextFloat() * 200f + 180f),
-                fadeRotation = direction * (random.nextFloat() * 14f + 10f),
                 color = colors[random.nextInt(colors.size)],
             )
         }
@@ -360,21 +356,14 @@ private fun ConfettiCelebration(trigger: Int) {
                 if (localTime < 0f) return@forEach
 
                 val riseEnd = ConfettiRiseSeconds
-                val apexEnd = riseEnd + ConfettiApexSeconds
-                val fallEnd = apexEnd + ConfettiFallSeconds
-                val fadeEnd = fallEnd + ConfettiFadeSeconds
-                if (localTime > fadeEnd) return@forEach
+                val fallEnd = riseEnd + ConfettiFallSeconds
+                if (localTime > fallEnd) return@forEach
 
                 val originX = size.width *
                     (0.5f + particle.originOffsetFraction)
                 val spread = size.width * particle.spreadFraction
                 val riseHeight = size.height * particle.riseHeightFraction
                 val fallDistance = size.height * particle.fallDistanceFraction
-                val apexRotation = if (ConfettiApexSeconds == 0f) {
-                    0f
-                } else {
-                    particle.apexRotation
-                }
                 var x = originX
                 var y = originY
                 var rotation = particle.baseRotation
@@ -386,23 +375,11 @@ private fun ConfettiCelebration(trigger: Int) {
                     x += particle.direction * spread * positionEase
                     y -= riseHeight * positionEase
                     rotation += particle.riseRotation * smootherStep(phaseProgress)
-                } else if (localTime <= apexEnd) {
-                    val phaseProgress = clampUnit(
-                        (localTime - riseEnd) / ConfettiApexSeconds
-                    )
-                    val bufferEnvelope = sin(PI.toFloat() * phaseProgress)
-                    val drift = bufferEnvelope * sin(
-                        phaseProgress * PI.toFloat() + particle.phase
-                    )
-                    x += particle.direction * spread + drift * 5.dp.toPx()
-                    y -= riseHeight
-                    y += bufferEnvelope * 3.dp.toPx()
-                    rotation += particle.riseRotation +
-                        apexRotation * smoothStep(phaseProgress)
                 } else {
-                    val fallTime = localTime - apexEnd
+                    val fallTime = localTime - riseEnd
                     val fallProgress = clampUnit(fallTime / ConfettiFallSeconds)
-                    val descentEase = smootherStep(fallProgress)
+                    val descentEase =
+                        0.14f * fallProgress + 0.86f * smoothStep(fallProgress)
                     val flutterEnvelope = smoothStep(
                         (fallProgress * 2.5f).coerceAtMost(1f)
                     )
@@ -415,16 +392,14 @@ private fun ConfettiCelebration(trigger: Int) {
                     y -= riseHeight
                     y += fallDistance * descentEase
                     rotation += particle.riseRotation +
-                        apexRotation +
-                        particle.fallRotation * smootherStep(fallProgress)
+                        particle.fallRotation * descentEase
 
-                    if (localTime > fallEnd) {
+                    val fadeStart = ConfettiFallSeconds - ConfettiFadeSeconds
+                    if (fallTime > fadeStart) {
                         val fadeProgress = clampUnit(
-                            (localTime - fallEnd) / ConfettiFadeSeconds
+                            (fallTime - fadeStart) / ConfettiFadeSeconds
                         )
                         alpha = 1f - smoothStep(fadeProgress)
-                        y += fallDistance * 0.16f * smoothStep(fadeProgress)
-                        rotation += particle.fadeRotation * smoothStep(fadeProgress)
                     }
                 }
 
@@ -2857,7 +2832,10 @@ private fun SettingsScreen(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         listOf(
                             ThemeMode.SYSTEM to "跟随系统",
                             ThemeMode.LIGHT to "浅色",
@@ -2866,7 +2844,13 @@ private fun SettingsScreen(
                             FilterChip(
                                 selected = themeMode == mode,
                                 onClick = { onThemeModeChanged(mode) },
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
