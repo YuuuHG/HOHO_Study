@@ -111,6 +111,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -144,9 +146,9 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 private val OuterShape = RoundedCornerShape(24.dp)
@@ -159,10 +161,10 @@ private data class TabItem(
 )
 
 private data class ConfettiParticle(
-    val originOffsetFraction: Float,
+    val originXFraction: Float,
     val delaySeconds: Float,
     val velocityXFraction: Float,
-    val velocityYFraction: Float,
+    val apexYFraction: Float,
     val gravityFraction: Float,
     val flutterSpeed: Float,
     val flutterAmplitude: Float,
@@ -174,9 +176,33 @@ private data class ConfettiParticle(
     val color: Color,
 )
 
-private const val ConfettiSpraySeconds = 0.22f
-private const val ConfettiMotionSeconds = 5.2f
+private enum class CelebrationShape {
+    RIBBON,
+    STAR,
+    HEART,
+    SPARKLE,
+}
+
+private data class ShapeConfettiParticle(
+    val delaySeconds: Float,
+    val originXFraction: Float,
+    val velocityXFraction: Float,
+    val velocityYFraction: Float,
+    val gravityFraction: Float,
+    val size: Float,
+    val phase: Float,
+    val angularVelocity: Float,
+    val shape: CelebrationShape,
+    val color: Color,
+)
+
+private const val ConfettiSpraySeconds = 0.18f
+private const val ConfettiMotionSeconds = 4.15f
 private const val ConfettiTotalSeconds = ConfettiSpraySeconds + ConfettiMotionSeconds
+private const val ExamConfettiSpraySeconds = 0.28f
+private const val ExamConfettiMotionSeconds = 4.1f
+private const val ExamConfettiTotalSeconds =
+    ExamConfettiSpraySeconds + ExamConfettiMotionSeconds
 
 private fun clampUnit(value: Float): Float = value.coerceIn(0f, 1f)
 
@@ -184,15 +210,6 @@ private fun smoothStep(value: Float): Float {
     val progress = clampUnit(value)
     return progress * progress * (3f - 2f * progress)
 }
-
-private fun smootherStep(value: Float): Float {
-    val progress = clampUnit(value)
-    return progress * progress * progress *
-        (progress * (progress * 6f - 15f) + 10f)
-}
-
-private fun easeOutQuint(value: Float): Float =
-    1f - (1f - clampUnit(value)).pow(5f)
 
 @Composable
 fun QuizAppScreen(
@@ -264,35 +281,37 @@ private fun QuizAppScaffold(
         if (shouldCelebrate) celebrationTrigger++
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            HohoTabBar(
-                selected = currentTab,
-                onSelected = viewModel::selectTab,
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            when (currentTab) {
-                QuizTab.HOME -> HomeScreen(viewModel)
-                QuizTab.PRACTICE -> PracticeScreen(viewModel)
-                QuizTab.EXAM -> ExamScreen(viewModel)
-                QuizTab.REVIEW -> ReviewScreen(viewModel)
-                QuizTab.SETTINGS -> SettingsScreen(
-                    viewModel = viewModel,
-                    fontScale = fontScale,
-                    onFontScaleChanged = onFontScaleChanged,
-                    themeMode = themeMode,
-                    onThemeModeChanged = onThemeModeChanged,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                HohoTabBar(
+                    selected = currentTab,
+                    onSelected = viewModel::selectTab,
                 )
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                when (currentTab) {
+                    QuizTab.HOME -> HomeScreen(viewModel)
+                    QuizTab.PRACTICE -> PracticeScreen(viewModel)
+                    QuizTab.EXAM -> ExamScreen(viewModel)
+                    QuizTab.REVIEW -> ReviewScreen(viewModel)
+                    QuizTab.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        fontScale = fontScale,
+                        onFontScaleChanged = onFontScaleChanged,
+                        themeMode = themeMode,
+                        onThemeModeChanged = onThemeModeChanged,
+                    )
+                }
             }
-            ConfettiCelebration(trigger = celebrationTrigger)
         }
+        ConfettiCelebration(trigger = celebrationTrigger)
     }
 }
 
@@ -309,21 +328,23 @@ private fun ConfettiCelebration(trigger: Int) {
             Color(0xFF53C7A1),
             Color(0xFF9B7EDE),
         )
-        List(56) { index ->
+        // Custom Canvas 风格：少量粒子从 Tab 栏整段宽度发射，
+        // 而不是全部挤在底部中心点。
+        List(26) { index ->
             val direction = if (index % 2 == 0) -1f else 1f
             ConfettiParticle(
-                originOffsetFraction = (random.nextFloat() - 0.5f) * 0.13f,
+                originXFraction = random.nextFloat() * 0.76f + 0.12f,
                 delaySeconds = random.nextFloat() * ConfettiSpraySeconds,
-                velocityXFraction = direction * (random.nextFloat() * 0.16f + 0.10f),
-                velocityYFraction = -(random.nextFloat() * 0.28f + 1.05f),
-                gravityFraction = random.nextFloat() * 0.11f + 0.49f,
-                flutterSpeed = random.nextFloat() * 2.5f + 2.2f,
-                flutterAmplitude = random.nextFloat() * 8f + 8f,
-                width = random.nextFloat() * 4f + 4f,
-                height = random.nextFloat() * 7f + 9f,
+                velocityXFraction = direction * (random.nextFloat() * 0.055f + 0.018f),
+                apexYFraction = random.nextFloat() * 0.10f + 0.28f,
+                gravityFraction = random.nextFloat() * 0.08f + 0.40f,
+                flutterSpeed = random.nextFloat() * 1.8f + 2.0f,
+                flutterAmplitude = random.nextFloat() * 5f + 6f,
+                width = random.nextFloat() * 3f + 4f,
+                height = random.nextFloat() * 5f + 8f,
                 phase = random.nextFloat() * (PI.toFloat() * 2f),
                 baseRotation = random.nextFloat() * 360f,
-                angularVelocity = direction * (random.nextFloat() * 145f + 105f),
+                angularVelocity = direction * (random.nextFloat() * 115f + 75f),
                 color = colors[random.nextInt(colors.size)],
             )
         }
@@ -356,8 +377,12 @@ private fun ConfettiCelebration(trigger: Int) {
 
                 if (localTime > ConfettiMotionSeconds) return@forEach
 
-                val originX = size.width *
-                    (0.5f + particle.originOffsetFraction)
+                val originX = size.width * particle.originXFraction
+                val gravity = size.height * particle.gravityFraction
+                val apexY = size.height * particle.apexYFraction
+                val launchVelocityY = -sqrt(
+                    (2f * gravity * (originY - apexY)).coerceAtLeast(0f)
+                )
                 val flutter = (
                     sin(localTime * particle.flutterSpeed + particle.phase) -
                         sin(particle.phase)
@@ -366,11 +391,9 @@ private fun ConfettiCelebration(trigger: Int) {
                     size.width * particle.velocityXFraction * localTime +
                     flutter
                 val y = originY +
-                    size.height * particle.velocityYFraction * localTime +
-                    0.5f * size.height * particle.gravityFraction *
-                    localTime * localTime
-                val verticalVelocity =
-                    particle.velocityYFraction + particle.gravityFraction * localTime
+                    launchVelocityY * localTime +
+                    0.5f * gravity * localTime * localTime
+                val verticalVelocity = launchVelocityY + gravity * localTime
                 if (y >= size.height || x < -40.dp.toPx() || x > size.width + 40.dp.toPx()) {
                     return@forEach
                 }
@@ -410,6 +433,180 @@ private fun ConfettiCelebration(trigger: Int) {
                         ),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamScoreCelebration(score: Int) {
+    if (score <= 90) return
+    val progress = remember(score) { Animatable(0f) }
+    val particles = remember(score) {
+        val random = Random(score * 104729)
+        val colors = listOf(
+            Color(0xFF2474F0),
+            Color(0xFFFFC857),
+            Color(0xFFFF6B7A),
+            Color(0xFF53C7A1),
+            Color(0xFF9B7EDE),
+            Color(0xFFFF8E3C),
+        )
+        List(30) { index ->
+            val direction = if (index % 2 == 0) -1f else 1f
+            ShapeConfettiParticle(
+                delaySeconds = random.nextFloat() * ExamConfettiSpraySeconds,
+                originXFraction = random.nextFloat() * 0.16f + 0.42f,
+                velocityXFraction =
+                    direction * (random.nextFloat() * 0.19f + 0.055f),
+                velocityYFraction = random.nextFloat() * 0.10f + 0.11f,
+                gravityFraction = random.nextFloat() * 0.08f + 0.20f,
+                size = random.nextFloat() * 6f + 10f,
+                phase = random.nextFloat() * (PI.toFloat() * 2f),
+                angularVelocity =
+                    direction * (random.nextFloat() * 130f + 90f),
+                shape = CelebrationShape.entries[
+                    random.nextInt(CelebrationShape.entries.size)
+                ],
+                color = colors[random.nextInt(colors.size)],
+            )
+        }
+    }
+
+    LaunchedEffect(score) {
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = (ExamConfettiTotalSeconds * 1000).roundToInt(),
+                easing = LinearEasing,
+            ),
+        )
+    }
+
+    if (progress.value < 1f) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val elapsedSeconds = progress.value * ExamConfettiTotalSeconds
+            particles.forEach { particle ->
+                val localTime = elapsedSeconds - particle.delaySeconds
+                if (localTime < 0f || localTime > ExamConfettiMotionSeconds) {
+                    return@forEach
+                }
+                val sway = (
+                    sin(localTime * 2.35f + particle.phase) -
+                        sin(particle.phase)
+                    ) * 7.dp.toPx()
+                val x = size.width * particle.originXFraction +
+                    size.width * particle.velocityXFraction * localTime +
+                    sway
+                val y = -14.dp.toPx() +
+                    size.height * particle.velocityYFraction * localTime +
+                    0.5f * size.height * particle.gravityFraction *
+                    localTime * localTime
+                if (y > size.height || x < -40.dp.toPx() || x > size.width + 40.dp.toPx()) {
+                    return@forEach
+                }
+                val fade = smoothStep(
+                    (y - size.height * 0.78f) / (size.height * 0.22f)
+                )
+                drawCelebrationShape(
+                    shape = particle.shape,
+                    centerX = x,
+                    centerY = y,
+                    sizePx = particle.size.dp.toPx(),
+                    rotation = particle.angularVelocity * localTime,
+                    color = particle.color.copy(alpha = 1f - fade),
+                    flip = 0.36f +
+                        abs(cos(localTime * 4.1f + particle.phase)) * 0.64f,
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCelebrationShape(
+    shape: CelebrationShape,
+    centerX: Float,
+    centerY: Float,
+    sizePx: Float,
+    rotation: Float,
+    color: Color,
+    flip: Float,
+) {
+    rotate(
+        degrees = rotation,
+        pivot = androidx.compose.ui.geometry.Offset(centerX, centerY),
+    ) {
+        when (shape) {
+            CelebrationShape.RIBBON -> {
+                val width = sizePx * 0.48f * flip
+                drawRoundRect(
+                    color = color,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        centerX - width / 2f,
+                        centerY - sizePx / 2f,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(width, sizePx),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        sizePx * 0.12f,
+                        sizePx * 0.12f,
+                    ),
+                )
+            }
+
+            CelebrationShape.STAR -> {
+                val path = Path()
+                repeat(10) { point ->
+                    val radius = if (point % 2 == 0) sizePx * 0.52f else sizePx * 0.23f
+                    val angle = -PI.toFloat() / 2f + point * PI.toFloat() / 5f
+                    val x = centerX + cos(angle) * radius * flip
+                    val y = centerY + sin(angle) * radius
+                    if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                drawPath(path, color)
+            }
+
+            CelebrationShape.HEART -> {
+                val half = sizePx * 0.50f
+                val path = Path().apply {
+                    moveTo(centerX, centerY + half * 0.78f)
+                    cubicTo(
+                        centerX - half * 1.25f * flip,
+                        centerY,
+                        centerX - half * 0.92f * flip,
+                        centerY - half * 0.92f,
+                        centerX,
+                        centerY - half * 0.34f,
+                    )
+                    cubicTo(
+                        centerX + half * 0.92f * flip,
+                        centerY - half * 0.92f,
+                        centerX + half * 1.25f * flip,
+                        centerY,
+                        centerX,
+                        centerY + half * 0.78f,
+                    )
+                    close()
+                }
+                drawPath(path, color)
+            }
+
+            CelebrationShape.SPARKLE -> {
+                val half = sizePx * 0.52f
+                val inner = sizePx * 0.12f
+                val path = Path().apply {
+                    moveTo(centerX, centerY - half)
+                    lineTo(centerX + inner * flip, centerY - inner)
+                    lineTo(centerX + half * flip, centerY)
+                    lineTo(centerX + inner * flip, centerY + inner)
+                    lineTo(centerX, centerY + half)
+                    lineTo(centerX - inner * flip, centerY + inner)
+                    lineTo(centerX - half * flip, centerY)
+                    lineTo(centerX - inner * flip, centerY - inner)
+                    close()
+                }
+                drawPath(path, color)
             }
         }
     }
@@ -2412,82 +2609,85 @@ private fun ExamResultScreen(viewModel: QuizViewModel) {
         else -> "不要灰心，错题就是方向"
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            Text(
-                "考试结果",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            FilledTonalButton(
-                onClick = { viewModel.quitMockExam() },
-                shape = InnerShape,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("返回考试首页")
+                Text(
+                    "考试结果",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                FilledTonalButton(
+                    onClick = { viewModel.quitMockExam() },
+                    shape = InnerShape,
+                ) {
+                    Text("返回考试首页")
+                }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(if (score >= 60) "🦦⭐" else "🦦", fontSize = 52.sp)
-                        Text(
-                            "$score 分",
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("答对 $correctCount / ${questions.size} 题")
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(if (score >= 60) "🦦⭐" else "🦦", fontSize = 52.sp)
+                            Text(
+                                "$score 分",
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("答对 $correctCount / ${questions.size} 题")
+                        }
+                    }
+                }
+                item { SectionTitle("答案与解析") }
+                items(questions, key = { it.id }) { question ->
+                    val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
+                    HohoGlassInnerSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                if (isCorrect) "回答正确" else "回答错误",
+                                color = if (isCorrect) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(question.text, fontWeight = FontWeight.Medium)
+                            Text(
+                                "正确答案：${question.correctAnswer}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                question.explanation.ifBlank { "暂无解析" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-            item { SectionTitle("答案与解析") }
-            items(questions, key = { it.id }) { question ->
-                val isCorrect = question.isAnswerCorrect(answers[question.id].orEmpty())
-                HohoGlassInnerSurface(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            if (isCorrect) "回答正确" else "回答错误",
-                            color = if (isCorrect) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(question.text, fontWeight = FontWeight.Medium)
-                        Text(
-                            "正确答案：${question.correctAnswer}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            question.explanation.ifBlank { "暂无解析" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
         }
+        ExamScoreCelebration(score = score)
     }
 }
 
