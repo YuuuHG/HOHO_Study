@@ -633,14 +633,29 @@ private fun HohoTabBar(
     val selectedIndex = tabs.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     var barWidthPx by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf(false) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var settleFromPx by remember { mutableFloatStateOf(0f) }
+    var settleTargetPx by remember { mutableFloatStateOf(0f) }
+    var settleRequest by remember { mutableIntStateOf(0) }
     val indicatorOffsetPx = remember { Animatable(0f) }
     val slotWidthPx = if (barWidthPx > 0) barWidthPx / tabs.size.toFloat() else 0f
     val targetOffsetPx = selectedIndex * slotWidthPx
     LaunchedEffect(selectedIndex, slotWidthPx) {
-        if (!dragging && slotWidthPx > 0f) {
+        if (!dragging && !settling && slotWidthPx > 0f) {
             indicatorOffsetPx.animateTo(
                 targetValue = targetOffsetPx,
                 animationSpec = tween(durationMillis = 180),
+            )
+        }
+    }
+    LaunchedEffect(settleRequest) {
+        if (settleRequest > 0) {
+            indicatorOffsetPx.snapTo(settleFromPx)
+            settling = false
+            indicatorOffsetPx.animateTo(
+                targetValue = settleTargetPx,
+                animationSpec = tween(durationMillis = 160),
             )
         }
     }
@@ -683,8 +698,7 @@ private fun HohoTabBar(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             if (slotWidthPx <= 0f) return@awaitEachGesture
-                            indicatorOffsetPx.stop()
-                            indicatorOffsetPx.snapTo(selectedIndex * slotWidthPx)
+                            dragOffsetPx = indicatorOffsetPx.value
                             dragging = true
                             var previousX = down.position.x
                             var moved = false
@@ -697,11 +711,9 @@ private fun HohoTabBar(
                                 val delta = change.position.x - previousX
                                 if (delta != 0f) {
                                     moved = true
-                                    indicatorOffsetPx.snapTo(
-                                        (indicatorOffsetPx.value + delta).coerceIn(
-                                            0f,
-                                            slotWidthPx * (tabs.size - 1),
-                                        )
+                                    dragOffsetPx = (dragOffsetPx + delta).coerceIn(
+                                        0f,
+                                        slotWidthPx * (tabs.size - 1),
                                     )
                                     change.consume()
                                 }
@@ -709,17 +721,17 @@ private fun HohoTabBar(
                                 pressed = change.pressed
                             }
                             val destination = (
-                                indicatorOffsetPx.value / slotWidthPx
+                                dragOffsetPx / slotWidthPx
                                 ).roundToInt().coerceIn(tabs.indices)
                             dragging = false
                             if (moved) {
+                                settleFromPx = dragOffsetPx
+                                settleTargetPx = destination * slotWidthPx
+                                settling = true
+                                settleRequest++
                                 onSelected(tabs[destination].tab)
-                                indicatorOffsetPx.animateTo(
-                                    targetValue = destination * slotWidthPx,
-                                    animationSpec = tween(durationMillis = 160),
-                                )
                             } else {
-                                indicatorOffsetPx.snapTo(selectedIndex * slotWidthPx)
+                                dragOffsetPx = selectedIndex * slotWidthPx
                             }
                         }
                     },
@@ -728,7 +740,12 @@ private fun HohoTabBar(
                     Box(
                         modifier = Modifier
                             .offset {
-                                IntOffset(indicatorOffsetPx.value.roundToInt(), 0)
+                                val visualOffset = if (dragging || settling) {
+                                    dragOffsetPx
+                                } else {
+                                    indicatorOffsetPx.value
+                                }
+                                IntOffset(visualOffset.roundToInt(), 0)
                             }
                             .width(with(LocalDensity.current) { slotWidthPx.toDp() })
                             .fillMaxHeight()
