@@ -151,7 +151,10 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 @Composable
-internal fun ConfettiCelebration(trigger: Int) {
+internal fun ConfettiCelebration(
+    trigger: Int,
+    onFinished: () -> Unit,
+) {
     val context = LocalContext.current
     val animationsEnabled = remember(context) {
         runCatching {
@@ -162,16 +165,18 @@ internal fun ConfettiCelebration(trigger: Int) {
             ) > 0f
         }.getOrDefault(true)
     }
-    if (trigger <= 0 || !animationsEnabled) return
+    if (trigger <= 0) return
     val progress = remember(trigger) { Animatable(0f) }
     val particles = remember(trigger) {
         val random = Random(trigger * 7919)
         val colors = listOf(
-            Color(0xFF1E40AF),
-            Color(0xFF3B82F6),
-            Color(0xFF64748B),
-            Color(0xFF10B981),
-            Color(0xFFC559F0),
+            Color(0xFFFF1744),
+            Color(0xFFFF9100),
+            Color(0xFFFFD600),
+            Color(0xFF00C853),
+            Color(0xFF00B8D4),
+            Color(0xFF2962FF),
+            Color(0xFFD500F9),
         )
         // Custom Canvas 风格：少量粒子从 Tab 栏整段宽度发射，
         // 而不是全部挤在底部中心点。
@@ -195,7 +200,11 @@ internal fun ConfettiCelebration(trigger: Int) {
         }
     }
 
-    LaunchedEffect(trigger) {
+    LaunchedEffect(trigger, animationsEnabled) {
+        if (!animationsEnabled) {
+            onFinished()
+            return@LaunchedEffect
+        }
         val tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 28) }.getOrNull()
         try {
             tone?.startTone(ToneGenerator.TONE_PROP_ACK, 170)
@@ -209,6 +218,7 @@ internal fun ConfettiCelebration(trigger: Int) {
             )
         } finally {
             tone?.release()
+            onFinished()
         }
     }
 
@@ -303,11 +313,13 @@ internal fun ExamScoreCelebration(score: Int) {
     val particles = remember(score) {
         val random = Random(score * 104729)
         val colors = listOf(
-            Color(0xFF1E40AF),
-            Color(0xFF3B82F6),
-            Color(0xFF64748B),
-            Color(0xFF10B981),
-            Color(0xFFC559F0),
+            Color(0xFFFF1744),
+            Color(0xFFFF9100),
+            Color(0xFFFFD600),
+            Color(0xFF00C853),
+            Color(0xFF00B8D4),
+            Color(0xFF2962FF),
+            Color(0xFFD500F9),
         )
         List(30) { index ->
             val direction = if (index % 2 == 0) -1f else 1f

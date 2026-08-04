@@ -222,6 +222,17 @@ internal fun smoothStep(value: Float): Float {
     return progress * progress * (3f - 2f * progress)
 }
 
+internal fun shouldStartGoalCelebration(
+    goalReached: Boolean,
+    isHome: Boolean,
+    wasHome: Boolean,
+    isRunning: Boolean,
+    firstDailyGoal: Boolean,
+): Boolean = goalReached &&
+    isHome &&
+    !isRunning &&
+    (!wasHome || firstDailyGoal)
+
 
 @Composable
 internal fun HohoTabBar(

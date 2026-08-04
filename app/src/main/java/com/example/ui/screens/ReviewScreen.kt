@@ -149,6 +149,7 @@ internal fun ReviewScreen(viewModel: QuizViewModel) {
     val favorites by viewModel.favoriteQuestionsFiltered.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf("errors") }
     var unmasteredOnly by rememberSaveable { mutableStateOf(true) }
+    var showResetErrors by rememberSaveable { mutableStateOf(false) }
     var showResetFavorites by rememberSaveable { mutableStateOf(false) }
     val source = if (mode == "errors") errors else favorites
     val questions = if (mode == "errors" && unmasteredOnly) source.filterNot { it.isMastered } else source
@@ -156,10 +157,52 @@ internal fun ReviewScreen(viewModel: QuizViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(
+                start = 20.dp,
+                top = 16.dp,
+                end = 20.dp,
+                bottom = FloatingTabBarClearance,
+            ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ScreenHeader("复习", "错题历史永久保留，答对后标记已掌握")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "复习",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            val canReset = if (mode == "errors") errors.isNotEmpty() else favorites.isNotEmpty()
+            OutlinedButton(
+                onClick = {
+                    if (mode == "errors") showResetErrors = true
+                    else showResetFavorites = true
+                },
+                modifier = Modifier.height(36.dp),
+                enabled = canReset,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                shape = InnerShape,
+            ) {
+                Icon(
+                    Icons.Rounded.RestartAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (mode == "errors") "重置错题" else "重置收藏",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        Text(
+            "错题历史永久保留，答对后标记已掌握",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(
                 selected = mode == "errors",
@@ -208,7 +251,7 @@ internal fun ReviewScreen(viewModel: QuizViewModel) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 114.dp),
+                contentPadding = PaddingValues(bottom = 18.dp),
             ) {
                 items(questions, key = { it.id }) { question ->
                     HohoGlassInnerSurface(
@@ -263,26 +306,31 @@ internal fun ReviewScreen(viewModel: QuizViewModel) {
                 }
             }
         }
-        if (mode == "errors" && errors.isNotEmpty()) {
-            OutlinedButton(
-                onClick = viewModel::resetErrorProgress,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.RestartAlt, null)
-                Spacer(Modifier.width(8.dp))
-                Text("重置当前题库错题记录")
-            }
-        }
-        if (mode == "favorites" && favorites.isNotEmpty()) {
-            OutlinedButton(
-                onClick = { showResetFavorites = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.RestartAlt, null)
-                Spacer(Modifier.width(8.dp))
-                Text("重置当前题库收藏")
-            }
-        }
+    }
+
+    if (showResetErrors) {
+        AlertDialog(
+            onDismissRequest = { showResetErrors = false },
+            title = { Text("重置全部错题？") },
+            text = {
+                Text("将清除当前题库的全部错题、错误次数和已掌握标记；题目、收藏和普通练习进度不会删除。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetErrorProgress()
+                        showResetErrors = false
+                    },
+                ) {
+                    Text("确认重置", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetErrors = false }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 
     if (showResetFavorites) {

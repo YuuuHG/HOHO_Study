@@ -201,20 +201,27 @@ internal fun QuizAppScaffold(
     }?.answeredCount ?: 0
     var previousTab by remember { mutableStateOf<QuizTab?>(null) }
     var celebrationTrigger by remember { mutableIntStateOf(0) }
+    var celebrationRunning by remember { mutableStateOf(false) }
 
     LaunchedEffect(todayCount, currentTab, selectedBank) {
-        var shouldCelebrate = false
-        if (todayCount >= 30) {
-            if (preferences.getString("goal_celebration_date", "") != todayKey) {
-                preferences.edit().putString("goal_celebration_date", todayKey).apply()
-                shouldCelebrate = true
-            }
-            if (currentTab == QuizTab.HOME && previousTab != QuizTab.HOME) {
-                shouldCelebrate = true
-            }
+        val goalReached = todayCount >= 30
+        val firstDailyGoal = goalReached &&
+            preferences.getString("goal_celebration_date", "") != todayKey
+        if (firstDailyGoal) {
+            preferences.edit().putString("goal_celebration_date", todayKey).apply()
         }
+        val shouldCelebrate = shouldStartGoalCelebration(
+            goalReached = goalReached,
+            isHome = currentTab == QuizTab.HOME,
+            wasHome = previousTab == QuizTab.HOME,
+            isRunning = celebrationRunning,
+            firstDailyGoal = firstDailyGoal,
+        )
         previousTab = currentTab
-        if (shouldCelebrate) celebrationTrigger++
+        if (shouldCelebrate) {
+            celebrationRunning = true
+            celebrationTrigger++
+        }
     }
 
     Surface(
@@ -261,7 +268,10 @@ internal fun QuizAppScaffold(
                     onSelected = viewModel::selectTab,
                 )
             }
-            ConfettiCelebration(trigger = celebrationTrigger)
+            ConfettiCelebration(
+                trigger = celebrationTrigger,
+                onFinished = { celebrationRunning = false },
+            )
         }
     }
 }

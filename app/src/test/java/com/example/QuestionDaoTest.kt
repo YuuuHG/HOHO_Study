@@ -73,6 +73,33 @@ class QuestionDaoTest {
         assertEquals(1, dao.getStudyDaysByBank("A").first().single().examCount)
     }
 
+    @Test
+    fun resetErrorProgressOnlyClearsErrorsInSelectedBank() = runTest {
+        val dao = database.questionDao()
+        dao.insertQuestion(
+            question(id = 1, bank = "A").copy(
+                answeredCount = 4,
+                isError = true,
+                isMastered = true,
+                errorCount = 3,
+                isFavorite = true,
+            )
+        )
+        dao.insertQuestion(
+            question(id = 2, bank = "B").copy(isError = true, errorCount = 2)
+        )
+
+        dao.resetErrorProgress("A")
+
+        val resetQuestion = dao.getQuestionsByBank("A").first().single()
+        assertEquals(false, resetQuestion.isError)
+        assertEquals(false, resetQuestion.isMastered)
+        assertEquals(0, resetQuestion.errorCount)
+        assertEquals(4, resetQuestion.answeredCount)
+        assertEquals(true, resetQuestion.isFavorite)
+        assertEquals(true, dao.getQuestionsByBank("B").first().single().isError)
+    }
+
     private fun question(id: Int, bank: String) = Question(
         id = id,
         text = "题目$id",

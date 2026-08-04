@@ -165,7 +165,7 @@ internal fun PracticeScreen(viewModel: QuizViewModel) {
             .fillMaxSize()
             .padding(
                 start = 18.dp,
-                top = 10.dp,
+                top = 8.dp,
                 end = 18.dp,
                 bottom = FloatingTabBarClearance,
             ),
@@ -175,80 +175,75 @@ internal fun PracticeScreen(viewModel: QuizViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("练习", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    selectedBank,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledTonalButton(onClick = { showCategoryDialog = true }) {
-                Icon(Icons.Rounded.Tune, null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (selectedCategories.isEmpty()) "分类" else "${selectedCategories.size} 个分类")
+            Text("练习", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                " · $selectedBank",
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FilledTonalButton(
+                onClick = { showCategoryDialog = true },
+                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 11.dp),
+                shape = InnerShape,
+            ) {
+                Icon(Icons.Rounded.Tune, contentDescription = "筛选分类")
+                Spacer(Modifier.width(4.dp))
+                Text(if (selectedCategories.isEmpty()) "分类" else "${selectedCategories.size} 类")
             }
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(top = 6.dp, bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
                 selected = practiceOrder == PracticeOrder.SEQUENTIAL,
                 onClick = { viewModel.setPracticeOrder(PracticeOrder.SEQUENTIAL) },
-                label = {
-                    Text(
-                        "顺序练习",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                },
-                modifier = Modifier.weight(1f),
+                label = { Text("顺序") },
+                modifier = Modifier.height(34.dp),
             )
             FilterChip(
                 selected = practiceOrder == PracticeOrder.RANDOM,
                 onClick = { viewModel.setPracticeOrder(PracticeOrder.RANDOM) },
-                label = {
-                    Text(
-                        "随机练习",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                },
-                modifier = Modifier.weight(1f),
+                label = { Text("随机") },
+                modifier = Modifier.height(34.dp),
             )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             if (errorsOnly) {
                 FilledTonalButton(
                     onClick = viewModel::exitErrorPractice,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp),
                     shape = InnerShape,
                 ) {
-                    Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("错题专项 · ${questions.size} 道")
+                    Icon(Icons.Rounded.Close, contentDescription = "退出错题专项", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("错题 · ${questions.size}")
                 }
             } else {
                 Text(
-                    "当前题组 · ${questions.size} 道",
+                    "${questions.size} 题",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
                 )
             }
-            TextButton(onClick = { showRestartDialog = true }) {
-                Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("重新开始")
+            IconButton(
+                onClick = { showRestartDialog = true },
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = "重新开始", modifier = Modifier.size(18.dp))
             }
         }
 
@@ -320,14 +315,13 @@ internal fun QuestionPracticeContent(
     var submitted by remember(question.id, roundKey) { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
-    var showFullQuestion by remember(question.id, roundKey) { mutableStateOf(false) }
     var showFullExplanation by remember(question.id, roundKey) { mutableStateOf(false) }
     val isMultiple = question.type == "multiple"
     val correct = submitted && question.isAnswerCorrect(selected.toList())
     val options = remember(question.id, question.optionsRaw) { question.getOptionsList() }
-    val optionsScrollState = rememberScrollState()
+    val questionContentScrollState = rememberScrollState()
     LaunchedEffect(question.id, roundKey) {
-        optionsScrollState.scrollTo(0)
+        questionContentScrollState.scrollTo(0)
     }
     val correctAnswerLabel = remember(question.id, question.correctAnswer, question.optionsRaw) {
         if (question.type == "multiple") {
@@ -394,72 +388,55 @@ internal fun QuestionPracticeContent(
         HohoGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showFullQuestion = true },
+                .weight(1f, fill = false),
             shape = OuterShape,
         ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 13.dp)
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .fillMaxWidth()
+                    .verticalScroll(questionContentScrollState)
+                    .padding(horizontal = 15.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            when (question.type) {
-                                "multiple" -> "多选题"
-                                "true_false" -> "判断题"
-                                else -> "单选题"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "·  ${question.category}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (question.needsReview) {
+                    Text(
+                        when (question.type) {
+                            "multiple" -> "多选题"
+                            "true_false" -> "判断题"
+                            else -> "单选题"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "·  ${question.category}",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (question.needsReview) {
                             Text(
                                 "待核对",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
-                        }
                     }
-                    Text(
-                        question.text,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
+                Text(
+                    question.text,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(optionsScrollState),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEachIndexed { optionIndex, option ->
                 QuestionOption(
                     letter = ('A' + optionIndex).toString(),
@@ -487,7 +464,9 @@ internal fun QuestionPracticeContent(
                     submitted = true
                     onSubmit(selected.toList())
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp),
                 enabled = selected.isNotEmpty(),
                 shape = InnerShape,
             ) {
@@ -560,21 +539,6 @@ internal fun QuestionPracticeContent(
         }
     }
 
-    if (showFullQuestion) {
-        AlertDialog(
-            onDismissRequest = { showFullQuestion = false },
-            title = { Text("题目全文") },
-            text = {
-                Text(
-                    question.text,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showFullQuestion = false }) { Text("知道了") }
-            },
-        )
-    }
     if (showFullExplanation) {
         AlertDialog(
             onDismissRequest = { showFullExplanation = false },
