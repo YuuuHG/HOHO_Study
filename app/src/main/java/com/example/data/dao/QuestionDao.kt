@@ -12,11 +12,20 @@ interface QuestionDao {
     @Query("SELECT * FROM questions ORDER BY id ASC")
     fun getAllQuestions(): Flow<List<Question>>
 
+    @Query("SELECT * FROM questions WHERE bank = :bank ORDER BY id ASC")
+    fun getQuestionsByBank(bank: String): Flow<List<Question>>
+
     @Query("SELECT * FROM questions WHERE isError = 1 ORDER BY timestamp DESC")
     fun getErrorQuestions(): Flow<List<Question>>
 
+    @Query("SELECT * FROM questions WHERE bank = :bank AND isError = 1 ORDER BY timestamp DESC")
+    fun getErrorQuestionsByBank(bank: String): Flow<List<Question>>
+
     @Query("SELECT * FROM questions WHERE isFavorite = 1 ORDER BY timestamp DESC")
     fun getFavoriteQuestions(): Flow<List<Question>>
+
+    @Query("SELECT * FROM questions WHERE bank = :bank AND isFavorite = 1 ORDER BY timestamp DESC")
+    fun getFavoriteQuestionsByBank(bank: String): Flow<List<Question>>
 
     @Query("SELECT DISTINCT category FROM questions WHERE category IS NOT NULL AND category != ''")
     fun getAllCategories(): Flow<List<String>>
@@ -27,8 +36,14 @@ interface QuestionDao {
     @Query("SELECT * FROM study_days ORDER BY dateKey DESC")
     fun getAllStudyDays(): Flow<List<StudyDay>>
 
+    @Query("SELECT * FROM study_days WHERE bank = :bank ORDER BY dateKey DESC")
+    fun getStudyDaysByBank(bank: String): Flow<List<StudyDay>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertStudyDay(studyDay: StudyDay)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudyDays(studyDays: List<StudyDay>)
 
     @Query(
         """
@@ -47,6 +62,18 @@ interface QuestionDao {
         exams: Int,
     )
 
+    @Transaction
+    suspend fun recordStudy(
+        dateKey: String,
+        bank: String,
+        answered: Int,
+        correct: Int,
+        exams: Int,
+    ) {
+        insertStudyDay(StudyDay(dateKey = dateKey, bank = bank))
+        incrementStudyDay(dateKey, bank, answered, correct, exams)
+    }
+
     @Query("DELETE FROM study_days WHERE bank = :bank")
     suspend fun deleteStudyDaysByBank(bank: String)
 
@@ -61,6 +88,9 @@ interface QuestionDao {
 
     @Update
     suspend fun updateQuestion(question: Question)
+
+    @Update
+    suspend fun updateQuestions(questions: List<Question>)
 
     @Delete
     suspend fun deleteQuestion(question: Question)
@@ -81,6 +111,9 @@ interface QuestionDao {
     @Query("SELECT * FROM mock_exam_results ORDER BY date DESC")
     fun getAllMockExamResults(): Flow<List<MockExamResult>>
 
+    @Query("SELECT * FROM mock_exam_results WHERE bank = :bank ORDER BY date DESC")
+    fun getMockExamResultsByBank(bank: String): Flow<List<MockExamResult>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMockExamResult(result: MockExamResult)
 
@@ -95,6 +128,44 @@ interface QuestionDao {
 
     @Query("DELETE FROM questions WHERE bank = :bank")
     suspend fun deleteBank(bank: String)
+
+    @Transaction
+    suspend fun deleteBankWithData(bank: String) {
+        deleteBank(bank)
+        deleteMockExamResultsByBank(bank)
+        deleteStudyDaysByBank(bank)
+    }
+
+    @Transaction
+    suspend fun restoreBackup(
+        questions: List<Question>,
+        results: List<MockExamResult>,
+        studyDays: List<StudyDay>,
+    ) {
+        clearQuestions()
+        clearMockExamResults()
+        clearStudyDays()
+        insertQuestions(questions)
+        results.forEach { insertMockExamResult(it) }
+        insertStudyDays(studyDays)
+    }
+
+    @Transaction
+    suspend fun saveExam(
+        questions: List<Question>,
+        result: MockExamResult,
+        studyDay: StudyDay,
+    ) {
+        updateQuestions(questions)
+        insertMockExamResult(result)
+        recordStudy(
+            dateKey = studyDay.dateKey,
+            bank = studyDay.bank,
+            answered = studyDay.answeredCount,
+            correct = studyDay.correctCount,
+            exams = studyDay.examCount,
+        )
+    }
 
     @Query("DELETE FROM questions WHERE bank = :bank AND type = :type")
     suspend fun deleteBankQuestionsByType(bank: String, type: String)

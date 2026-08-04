@@ -14,8 +14,8 @@ import com.example.data.model.StudyDay
 
 @Database(
     entities = [Question::class, MockExamResult::class, StudyDay::class, EncouragementMessage::class],
-    version = 3,
-    exportSchema = false,
+    version = 4,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun questionDao(): QuestionDao
@@ -73,6 +73,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_questions_bank_id` ON `questions` (`bank`, `id`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_questions_bank_category` ON `questions` (`bank`, `category`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_questions_bank_isError_timestamp` ON `questions` (`bank`, `isError`, `timestamp`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_questions_bank_isFavorite_timestamp` ON `questions` (`bank`, `isFavorite`, `timestamp`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_mock_exam_results_bank_date` ON `mock_exam_results` (`bank`, `date`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -83,7 +103,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "hoho_quiz_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 INSTANCE = instance
                 instance

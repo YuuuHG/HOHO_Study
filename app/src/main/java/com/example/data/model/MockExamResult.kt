@@ -2,9 +2,13 @@ package com.example.data.model
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "mock_exam_results")
+@Entity(
+    tableName = "mock_exam_results",
+    indices = [Index(value = ["bank", "date"])],
+)
 data class MockExamResult(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val date: Long = System.currentTimeMillis(),

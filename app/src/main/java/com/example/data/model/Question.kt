@@ -1,9 +1,18 @@
 package com.example.data.model
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "questions")
+@Entity(
+    tableName = "questions",
+    indices = [
+        Index(value = ["bank", "id"]),
+        Index(value = ["bank", "category"]),
+        Index(value = ["bank", "isError", "timestamp"]),
+        Index(value = ["bank", "isFavorite", "timestamp"]),
+    ],
+)
 data class Question(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val text: String,

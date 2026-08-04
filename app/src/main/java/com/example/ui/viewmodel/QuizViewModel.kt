@@ -5,20 +5,26 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
+import com.example.data.backup.BackupCodec
+import com.example.data.backup.BackupPayload
+import com.example.data.backup.BackupSettings
+import com.example.data.importer.QuestionImportPolicy
 import com.example.data.model.ExamQuestionSnapshot
 import com.example.data.model.ExamSnapshotCodec
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
-import com.example.data.model.QuestionParser
 import com.example.data.model.StudyDay
 import com.example.data.repository.QuestionRepository
+import com.example.domain.PracticeQuestionOrderer
+import com.example.domain.PracticeOrder
 import com.example.reminder.ReminderScheduler
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,6 +43,7 @@ enum class ExamState {
     FINISHED
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: QuestionRepository
     private val preferences =
@@ -65,6 +72,17 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         preferences.getBoolean("practice_errors_only", false)
     )
     val practiceErrorsOnly: StateFlow<Boolean> = _practiceErrorsOnly.asStateFlow()
+    private val _practiceOrder = MutableStateFlow(
+        runCatching {
+            PracticeOrder.valueOf(
+                preferences.getString("practice_order", PracticeOrder.SEQUENTIAL.name).orEmpty()
+            )
+        }.getOrDefault(PracticeOrder.SEQUENTIAL)
+    )
+    val practiceOrder: StateFlow<PracticeOrder> = _practiceOrder.asStateFlow()
+    private val _practiceOrderSeed = MutableStateFlow(
+        preferences.getLong("practice_order_seed", System.currentTimeMillis())
+    )
 
     // Database Flows
     val allQuestions: StateFlow<List<Question>>
@@ -127,14 +145,27 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Filtered questions for Practice mode belonging strictly to the selected bank and category
-    val filteredQuestions: StateFlow<List<Question>> = combine(
-        allQuestions, _selectedBank, _selectedCategories, _practiceErrorsOnly
-    ) { questions, bank, categories, errorsOnly ->
-        questions.filter { q ->
-            q.bank == bank &&
-                (categories.isEmpty() || q.category in categories) &&
-                (!errorsOnly || q.isError)
+    val currentBankQuestions: StateFlow<List<Question>> = _selectedBank
+        .flatMapLatest(repository::questionsByBank)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val practiceBaseQuestions = combine(
+        currentBankQuestions,
+        _selectedCategories,
+        _practiceErrorsOnly,
+    ) { questions, categories, errorsOnly ->
+        questions.filter { question ->
+            (categories.isEmpty() || question.category in categories) &&
+                (!errorsOnly || question.isError)
         }
+    }
+
+    val filteredQuestions: StateFlow<List<Question>> = combine(
+        practiceBaseQuestions,
+        _practiceOrder,
+        _practiceOrderSeed,
+    ) { filtered, order, seed ->
+        PracticeQuestionOrderer.order(filtered, order, seed, _selectedBank.value)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -154,38 +185,30 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Filtered error notebook questions belonging strictly to the selected bank
-    val errorQuestionsFiltered: StateFlow<List<Question>> = combine(
-        repository.errorQuestions, _selectedBank
-    ) { questions, bank ->
-        questions.filter { q -> q.bank == bank }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val errorQuestionsFiltered: StateFlow<List<Question>> = _selectedBank
+        .flatMapLatest(repository::errorQuestionsByBank)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val favoriteQuestionsFiltered: StateFlow<List<Question>> = combine(
-        repository.favoriteQuestions, _selectedBank
-    ) { questions, bank ->
-        questions.filter { q -> q.bank == bank }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val favoriteQuestionsFiltered: StateFlow<List<Question>> = _selectedBank
+        .flatMapLatest(repository::favoriteQuestionsByBank)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // All distinct categories specific to the currently selected bank
     val allCategoriesFiltered: StateFlow<List<String>> = combine(
-        allQuestions, _selectedBank
-    ) { questions, bank ->
-        val cats = questions.filter { it.bank == bank }.map { it.category }.distinct().sorted()
+        currentBankQuestions, _selectedBank
+    ) { questions, _ ->
+        val cats = questions.map { it.category }.distinct().sorted()
         listOf("全部") + cats
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf("全部"))
 
     // Filtered mock exam history belonging strictly to the selected bank
-    val mockExamResultsFiltered: StateFlow<List<MockExamResult>> = combine(
-        allMockExamResults, _selectedBank
-    ) { results, bank ->
-        results.filter { r -> r.bank == bank }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val mockExamResultsFiltered: StateFlow<List<MockExamResult>> = _selectedBank
+        .flatMapLatest(repository::mockExamResultsByBank)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val studyDaysFiltered: StateFlow<List<StudyDay>> = combine(
-        allStudyDays, _selectedBank
-    ) { days, bank ->
-        days.filter { it.bank == bank }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val studyDaysFiltered: StateFlow<List<StudyDay>> = _selectedBank
+        .flatMapLatest(repository::studyDaysByBank)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectTab(tab: QuizTab) {
         _currentTab.value = tab
@@ -231,6 +254,20 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _currentPracticeIndex.value = 0
     }
 
+    fun setPracticeOrder(order: PracticeOrder) {
+        if (_practiceOrder.value == order) return
+        _practiceOrder.value = order
+        preferences.edit().putString("practice_order", order.name).apply()
+        if (order == PracticeOrder.RANDOM) reshufflePractice() else restartPracticeRound()
+    }
+
+    fun reshufflePractice() {
+        val seed = System.nanoTime()
+        _practiceOrderSeed.value = seed
+        preferences.edit().putLong("practice_order_seed", seed).apply()
+        _currentPracticeIndex.value = 0
+    }
+
     fun focusPracticeQuestion(question: Question) {
         selectBank(question.bank)
         _selectedCategories.value = setOf(question.category)
@@ -272,6 +309,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun practiceQuestionKey(): String =
         "practice_question_id_${_selectedBank.value}_" +
+            "${_practiceOrder.value.name.lowercase()}_" +
             "${if (_practiceErrorsOnly.value) "errors" else "all"}_" +
             _selectedCategories.value.sorted().joinToString("_")
 
@@ -441,7 +479,9 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     fun importQuestions(rawContent: String, targetBank: String) {
         viewModelScope.launch {
             try {
-                val parsed = com.example.data.model.QuestionParser.parse(rawContent, targetBank)
+                val parsed = withContext(Dispatchers.Default) {
+                    QuestionImportPolicy.parseForBank(rawContent, targetBank)
+                }
                 if (parsed.isEmpty()) {
                     _importResultState.value = "未解析到有效题目，请检查文件或文本格式！"
                     return@launch
@@ -450,10 +490,9 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 repository.insertQuestions(parsed)
                 
                 // Switch to the first imported bank
-                val firstBank = parsed.first().bank
-                selectBank(firstBank)
+                selectBank(targetBank)
 
-                _importResultState.value = "成功导入 ${parsed.size} 道题目至『$firstBank』！"
+                _importResultState.value = "成功导入 ${parsed.size} 道题目至『$targetBank』！"
             } catch (e: Exception) {
                 e.printStackTrace()
                 _importResultState.value = "导入出错: ${e.localizedMessage}"
@@ -461,140 +500,57 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createBackup(): String {
-        val questionsJson = JSONArray()
-        allQuestions.value.forEach { question ->
-            questionsJson.put(
-                JSONObject()
-                    .put("id", question.id)
-                    .put("type", question.type)
-                    .put("text", question.text)
-                    .put("options", JSONArray(question.getOptionsList()))
-                    .put("correctAnswer", question.correctAnswer)
-                    .put("explanation", question.explanation)
-                    .put("category", question.category)
-                    .put("bank", question.bank)
-                    .put("tagsRaw", question.tagsRaw)
-                    .put("needsReview", question.needsReview)
-                    .put("isFavorite", question.isFavorite)
-                    .put("isError", question.isError)
-                    .put("isMastered", question.isMastered)
-                    .put("errorCount", question.errorCount)
-                    .put("answeredCount", question.answeredCount)
-                    .put("correctCount", question.correctCount)
-                    .put("userSelectedAnswer", question.userSelectedAnswer)
-                    .put("isLastAnswerCorrect", question.isLastAnswerCorrect)
-                    .put("timestamp", question.timestamp)
-            )
+    fun createBackup(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val content = withContext(Dispatchers.Default) { buildBackup() }
+            onReady(content)
         }
-        val resultsJson = JSONArray()
-        allMockExamResults.value.forEach { result ->
-            resultsJson.put(
-                JSONObject()
-                    .put("id", result.id)
-                    .put("date", result.date)
-                    .put("totalQuestions", result.totalQuestions)
-                    .put("correctAnswers", result.correctAnswers)
-                    .put("durationSeconds", result.durationSeconds)
-                    .put("category", result.category)
-                    .put("bank", result.bank)
-                    .put("detailsJson", result.detailsJson)
+    }
+
+    private fun buildBackup(): String {
+        return BackupCodec.encode(
+            BackupPayload(
+                questions = allQuestions.value,
+                examResults = allMockExamResults.value,
+                studyDays = allStudyDays.value,
+                settings = BackupSettings(
+                    themeMode = preferences.getString("theme_mode", "SYSTEM").orEmpty(),
+                    fontScale = preferences.getFloat("font_scale", 1f),
+                    dailyReminder = preferences.getBoolean("daily_reminder", true),
+                    reminderHour = preferences.getInt("reminder_hour", 20),
+                    reminderMinute = preferences.getInt("reminder_minute", 30),
+                    customReminderMessage =
+                        preferences.getString("custom_reminder_message", "").orEmpty(),
+                    customBanks = _customBanks.value,
+                ),
             )
-        }
-        val studyDaysJson = JSONArray()
-        allStudyDays.value.forEach { day ->
-            studyDaysJson.put(
-                JSONObject()
-                    .put("dateKey", day.dateKey)
-                    .put("bank", day.bank)
-                    .put("answeredCount", day.answeredCount)
-                    .put("correctCount", day.correctCount)
-                    .put("examCount", day.examCount)
-            )
-        }
-        val settingsJson = JSONObject()
-            .put("themeMode", preferences.getString("theme_mode", "SYSTEM"))
-            .put("fontScale", preferences.getFloat("font_scale", 1f).toDouble())
-            .put("dailyReminder", preferences.getBoolean("daily_reminder", true))
-            .put("reminderHour", preferences.getInt("reminder_hour", 20))
-            .put("reminderMinute", preferences.getInt("reminder_minute", 30))
-            .put(
-                "customReminderMessage",
-                preferences.getString("custom_reminder_message", "").orEmpty(),
-            )
-        return JSONObject()
-            .put("schemaVersion", 3)
-            .put("exportedAt", System.currentTimeMillis())
-            .put("questions", questionsJson)
-            .put("examResults", resultsJson)
-            .put("studyDays", studyDaysJson)
-            .put("settings", settingsJson)
-            .toString(2)
+        )
     }
 
     fun restoreBackup(rawContent: String) {
         viewModelScope.launch {
             try {
-                val root = JSONObject(rawContent)
-                val questions = QuestionParser.parse(rawContent, "机器人题库")
-                if (questions.isEmpty()) {
-                    _importResultState.value = "备份中没有可恢复的题目"
-                    return@launch
-                }
-                repository.replaceQuestions(questions)
-                repository.clearMockExamResults()
-                repository.clearStudyDays()
-                val results = root.optJSONArray("examResults") ?: JSONArray()
-                for (index in 0 until results.length()) {
-                    val item = results.getJSONObject(index)
-                    repository.insertMockExamResult(
-                        MockExamResult(
-                            id = item.optInt("id", 0),
-                            date = item.optLong("date", System.currentTimeMillis()),
-                            totalQuestions = item.optInt("totalQuestions", 0),
-                            correctAnswers = item.optInt("correctAnswers", 0),
-                            durationSeconds = item.optInt("durationSeconds", 0),
-                            category = item.optString("category", "综合模拟"),
-                            bank = item.optString("bank", "机器人题库"),
-                            detailsJson = item.optString("detailsJson", "[]"),
-                        )
-                    )
-                }
-                val studyDays = root.optJSONArray("studyDays") ?: JSONArray()
-                for (index in 0 until studyDays.length()) {
-                    val item = studyDays.getJSONObject(index)
-                    repository.recordStudy(
-                        dateKey = item.optString("dateKey"),
-                        bank = item.optString("bank", "机器人题库"),
-                        answered = item.optInt("answeredCount", 0),
-                        correct = item.optInt("correctCount", 0),
-                        exams = item.optInt("examCount", 0),
-                    )
-                }
-                root.optJSONObject("settings")?.let { settings ->
-                    val reminderEnabled = settings.optBoolean("dailyReminder", true)
-                    val reminderHour = settings.optInt("reminderHour", 20)
-                    val reminderMinute = settings.optInt("reminderMinute", 30)
-                    preferences.edit()
-                        .putString("theme_mode", settings.optString("themeMode", "SYSTEM"))
-                        .putFloat("font_scale", settings.optDouble("fontScale", 1.0).toFloat())
-                        .putBoolean("daily_reminder", reminderEnabled)
-                        .putInt("reminder_hour", reminderHour)
-                        .putInt("reminder_minute", reminderMinute)
-                        .putString(
-                            "custom_reminder_message",
-                            settings.optString("customReminderMessage", ""),
-                        )
-                        .apply()
-                    ReminderScheduler.setEnabled(
-                        getApplication<Application>(),
-                        reminderEnabled,
-                        reminderHour,
-                        reminderMinute,
-                    )
-                }
+                val payload = withContext(Dispatchers.Default) { BackupCodec.decode(rawContent) }
+                repository.restoreBackup(payload.questions, payload.examResults, payload.studyDays)
+                val settings = payload.settings
+                _customBanks.value = settings.customBanks
+                preferences.edit()
+                    .putString("theme_mode", settings.themeMode)
+                    .putFloat("font_scale", settings.fontScale)
+                    .putBoolean("daily_reminder", settings.dailyReminder)
+                    .putInt("reminder_hour", settings.reminderHour)
+                    .putInt("reminder_minute", settings.reminderMinute)
+                    .putString("custom_reminder_message", settings.customReminderMessage)
+                    .putStringSet("custom_banks", settings.customBanks)
+                    .apply()
+                ReminderScheduler.setEnabled(
+                    getApplication<Application>(),
+                    settings.dailyReminder,
+                    settings.reminderHour,
+                    settings.reminderMinute,
+                )
                 _importResultState.value =
-                    "已恢复 ${questions.size} 道题、${results.length()} 条考试记录和 ${studyDays.length()} 天学习记录"
+                    "已恢复 ${payload.questions.size} 道题、${payload.examResults.size} 条考试记录和 ${payload.studyDays.size} 天学习记录"
             } catch (error: Exception) {
                 _importResultState.value = "恢复失败：${error.localizedMessage ?: "文件格式不正确"}"
             }
@@ -608,7 +564,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         multipleCount: Int = 20,
         durationMinutes: Int = 120,
     ) {
-        val available = allQuestions.value.filter { it.bank == _selectedBank.value }
+        val available = currentBankQuestions.value
         if (available.isEmpty()) return
 
         // Partition by type to satisfy the specific criteria: 50 True/False, 50 Single, 20 Multi
@@ -686,6 +642,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val snapshots = mutableListOf<ExamQuestionSnapshot>()
+            val updatedQuestions = mutableListOf<Question>()
             questions.forEach { question ->
                 val userSelection = answers[question.id] ?: emptyList()
                 val isCorrect = question.isAnswerCorrect(userSelection)
@@ -715,7 +672,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                         errorCount = question.errorCount + if (isCorrect) 0 else 1,
                         timestamp = System.currentTimeMillis()
                     )
-                    repository.updateQuestion(updated)
+                    updatedQuestions += updated
                 }
             }
 
@@ -729,13 +686,16 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 bank = _selectedBank.value,
                 detailsJson = ExamSnapshotCodec.encode(snapshots),
             )
-            repository.insertMockExamResult(examResult)
-            repository.recordStudy(
-                dateKey = currentDateKey(),
-                bank = _selectedBank.value,
-                answered = answers.values.count { it.isNotEmpty() },
-                correct = correctCount,
-                exams = 1,
+            repository.saveExam(
+                questions = updatedQuestions,
+                result = examResult,
+                studyDay = StudyDay(
+                    dateKey = currentDateKey(),
+                    bank = _selectedBank.value,
+                    answeredCount = answers.values.count { it.isNotEmpty() },
+                    correctCount = correctCount,
+                    examCount = 1,
+                ),
             )
         }
     }
