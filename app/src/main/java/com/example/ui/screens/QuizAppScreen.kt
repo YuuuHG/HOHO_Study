@@ -217,45 +217,51 @@ internal fun QuizAppScaffold(
         if (shouldCelebrate) celebrationTrigger++
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth()
-                    .widthIn(max = 920.dp),
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                when (currentTab) {
-                    QuizTab.HOME -> HomeScreen(viewModel)
-                    QuizTab.PRACTICE -> PracticeScreen(viewModel)
-                    QuizTab.EXAM -> ExamScreen(viewModel)
-                    QuizTab.REVIEW -> ReviewScreen(viewModel)
-                    QuizTab.SETTINGS -> SettingsScreen(
-                        viewModel = viewModel,
-                        fontScale = fontScale,
-                        onFontScaleChanged = onFontScaleChanged,
-                        themeMode = themeMode,
-                        onThemeModeChanged = onThemeModeChanged,
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .widthIn(max = 920.dp),
+                ) {
+                    when (currentTab) {
+                        QuizTab.HOME -> HomeScreen(viewModel)
+                        QuizTab.PRACTICE -> PracticeScreen(viewModel)
+                        QuizTab.EXAM -> ExamScreen(viewModel)
+                        QuizTab.REVIEW -> ReviewScreen(viewModel)
+                        QuizTab.SETTINGS -> SettingsScreen(
+                            viewModel = viewModel,
+                            fontScale = fontScale,
+                            onFontScaleChanged = onFontScaleChanged,
+                            themeMode = themeMode,
+                            onThemeModeChanged = onThemeModeChanged,
+                        )
+                    }
                 }
             }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 920.dp)
+                    .navigationBarsPadding(),
+            ) {
+                HohoTabBar(
+                    selected = currentTab,
+                    onSelected = viewModel::selectTab,
+                )
+            }
+            ConfettiCelebration(trigger = celebrationTrigger)
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 920.dp)
-                .navigationBarsPadding(),
-        ) {
-            HohoTabBar(
-                selected = currentTab,
-                onSelected = viewModel::selectTab,
-            )
-        }
-        ConfettiCelebration(trigger = celebrationTrigger)
     }
 }
