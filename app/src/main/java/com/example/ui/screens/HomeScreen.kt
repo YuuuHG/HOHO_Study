@@ -1,107 +1,42 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.app.TimePickerDialog
-import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Quiz
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import com.example.ui.motion.AlertDialog
+import com.example.ui.motion.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.motion.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,56 +44,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.core.content.ContextCompat
 import com.example.data.model.ExamQuestionSnapshot
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.StudyDay
-import com.example.reminder.ReminderScheduler
-import com.example.ui.theme.ThemeMode
-import com.example.ui.viewmodel.ExamState
+import com.example.domain.StudyTotals
+import com.example.domain.studyTotals
 import com.example.ui.viewmodel.QuizTab
 import com.example.ui.viewmodel.QuizViewModel
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun HomeScreen(viewModel: QuizViewModel) {
-    val bankQuestions by viewModel.currentBankQuestions.collectAsStateWithLifecycle()
+internal fun HomeScreen(viewModel: QuizViewModel, todayKey: String = rememberTodayKey()) {
+    val bankRows by viewModel.currentBankQuestions.collectAsStateWithLifecycle()
+    val practiceRows by viewModel.filteredQuestions.collectAsStateWithLifecycle()
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val banks by viewModel.allBanks.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentPracticeIndex.collectAsStateWithLifecycle()
-    val examResults by viewModel.mockExamResultsFiltered.collectAsStateWithLifecycle()
-    val studyDays by viewModel.studyDaysFiltered.collectAsStateWithLifecycle()
-    val answered = bankQuestions.sumOf { it.answeredCount }
-    val correct = bankQuestions.sumOf { it.correctCount }
-    val accuracy = if (answered == 0) 0 else correct * 100 / answered
-    val todayKey = remember {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    }
+    val examRows by viewModel.mockExamResultsFiltered.collectAsStateWithLifecycle()
+    val allDays by viewModel.allStudyDays.collectAsStateWithLifecycle()
+    // Room may still be emitting the previous bank during a switch.
+    val bankQuestions = bankRows.takeIf { it.firstOrNull()?.bank == selectedBank }.orEmpty()
+    val practiceCount = if (practiceRows.firstOrNull()?.bank == selectedBank) practiceRows.size else 0
+    val examResults = examRows.takeIf { it.firstOrNull()?.bank == selectedBank }.orEmpty()
+    val studyDays = remember(allDays, selectedBank) { allDays.filter { it.bank == selectedBank } }
+    val totals = remember(studyDays, bankQuestions) { studyTotals(studyDays, bankQuestions) }
     val todayCount = studyDays.firstOrNull { it.dateKey == todayKey }?.answeredCount ?: 0
+    var showBanks by rememberSaveable { mutableStateOf(false) }
     var showExamHistory by rememberSaveable { mutableStateOf(false) }
     var showResetExamHistory by rememberSaveable { mutableStateOf(false) }
     var selectedExamId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -166,175 +84,64 @@ internal fun HomeScreen(viewModel: QuizViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp, 18.dp, 20.dp, 124.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, FloatingTabBarClearance),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 312.dp * LocalDensity.current.fontScale
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "HOHO", modifier = Modifier.weight(1f), maxLines = 1,
+                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(onClick = { showExamHistory = true }) {
+                        if (!compact) {
+                            Icon(Icons.Rounded.History, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text("考试记录")
+                    }
+                    TextButton(onClick = { showAllStatistics = true }) {
+                        if (!compact) {
+                            Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text("本库统计")
+                    }
+                }
+            }
+        }
+        item {
+            ResumeStudy(
+                bank = selectedBank, hasQuestions = bankQuestions.isNotEmpty(),
+                index = currentIndex, count = practiceCount, onPickBank = { showBanks = true },
+                onContinue = { viewModel.selectTab(QuizTab.PRACTICE) },
+                onImport = { viewModel.selectTab(QuizTab.SETTINGS) },
+            )
+        }
+        item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Column {
-                    Text(
-                        text = "HOHO",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "好好刷题，慢慢变强",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    modifier = Modifier.size(58.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("🦦", fontSize = 31.sp)
-                    }
-                }
+                StudyMetric("本库今日", "$todayCount 题", Modifier.weight(1f))
+                StudyMetric("累计答题", "${totals.answered} 次", Modifier.weight(1f))
+                StudyMetric("正确率", totals.accuracy, Modifier.weight(1f))
             }
         }
-
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(3.dp, OuterShape, ambientColor = Color(0x2A0F172A))
-                    .clip(OuterShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .border(1.dp, MaterialTheme.colorScheme.primary, OuterShape),
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = "继续上次练习",
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
-                    )
-                    Text(
-                        text = selectedBank,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    val total = bankQuestions.size.coerceAtLeast(1)
-                    LinearProgressIndicator(
-                        progress = { currentIndex.toFloat() / total },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "上次做到第 ${currentIndex + 1} 题",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        FilledTonalButton(
-                            onClick = { viewModel.selectTab(QuizTab.PRACTICE) },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.onPrimary,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        ) {
-                            Text("继续")
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            SectionTitle(
-                title = "今日概览",
-                trailing = "查看全部统计",
-                onTrailingClick = { showAllStatistics = true },
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("今日题量", todayCount.toString(), "题", Modifier.weight(1f))
-                StatCard("累计答题", answered.toString(), "次", Modifier.weight(1f))
-                StatCard("正确率", accuracy.toString(), "%", Modifier.weight(1f))
-            }
-        }
-
-        item {
+            HorizontalDivider()
             MonthlyStudyCalendar(
-                studyDays = studyDays,
-                bank = selectedBank,
+                studyDays = allDays, banks = banks, today = todayKey,
+                selectedBank = selectedBank, onSelectBank = viewModel::selectBank,
             )
         }
+    }
 
-        item {
-            HohoGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showExamHistory = true },
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text("本题库学习情况", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "$selectedBank · ${bankQuestions.size} 道题",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            Icons.Rounded.BarChart,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    HorizontalDivider()
-                    Text(
-                        if (examResults.isEmpty()) {
-                            "完成第一次模拟考试后，这里会显示成绩趋势。"
-                        } else {
-                            "最近考试 ${examResults.first().correctAnswers * 100 / examResults.first().totalQuestions.coerceAtLeast(1)} 分 · 共 ${examResults.size} 次"
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "查看全部考试记录",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
+    if (showBanks) {
+        GlobalBankPicker(viewModel, selectedBank) { showBanks = false }
     }
 
     if (showExamHistory) {
@@ -361,8 +168,7 @@ internal fun HomeScreen(viewModel: QuizViewModel) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(examResults, key = { it.id }) { result ->
-                            val score = result.correctAnswers * 100 /
-                                result.totalQuestions.coerceAtLeast(1)
+                            val score = remember(result) { result.getScore() }
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -399,7 +205,7 @@ internal fun HomeScreen(viewModel: QuizViewModel) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(
-                                                "$score 分",
+                                                score.label,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -481,6 +287,8 @@ internal fun HomeScreen(viewModel: QuizViewModel) {
             questions = bankQuestions,
             studyDays = studyDays,
             examResults = examResults,
+            totals = totals,
+            monthKey = todayKey.take(7),
             todayCount = todayCount,
             onDismiss = { showAllStatistics = false },
         )
@@ -497,13 +305,16 @@ internal fun ExamHistoryDetailDialog(
     val shown = snapshots.withIndex().filter { !wrongOnly || !it.value.isCorrect }
     val unanswered = snapshots.count { it.selectedAnswers.isEmpty() }
     val wrong = result.totalQuestions - result.correctAnswers - unanswered
-    val score = result.correctAnswers * 100 / result.totalQuestions.coerceAtLeast(1)
+    val score = remember(result) { result.getScore(snapshots) }
+    val accuracy = result.correctAnswers * 100 / result.totalQuestions.coerceAtLeast(1)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("考试回看 · $score 分")
+                Text("考试回看", style = MaterialTheme.typography.titleLarge)
+                Text(score.label, color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.headlineSmall)
                 Text(
                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
                         .format(Date(result.date)),
@@ -527,14 +338,16 @@ internal fun ExamHistoryDetailDialog(
                         ) {
                             Text("考试总览", fontWeight = FontWeight.SemiBold)
                             Text(
-                                "答对 ${result.correctAnswers} · 答错 $wrong · 未答 $unanswered · 共 ${result.totalQuestions} 题"
+                                if (snapshots.size == result.totalQuestions)
+                                    "答对 ${result.correctAnswers} · 答错 $wrong · 未答 $unanswered · 共 ${result.totalQuestions} 题"
+                                else "答对 ${result.correctAnswers} · 共 ${result.totalQuestions} 题"
                             )
                             Text(
-                                "用时 ${formatTime(result.durationSeconds)} · 正确率 $score%",
+                                "用时 ${formatTime(result.durationSeconds)} · 正确率 $accuracy%",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                examEncouragement(score),
+                                examEncouragement(score.percent),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -544,7 +357,7 @@ internal fun ExamHistoryDetailDialog(
                 if (snapshots.isEmpty()) {
                     item {
                         Text(
-                            "这条记录由旧版本创建，只保存了成绩总览。升级到 v0.1.6 后产生的新考试会完整保存题目、作答和解析。",
+                            "这场考试由旧版本保存，仅有成绩总览。",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -559,7 +372,7 @@ internal fun ExamHistoryDetailDialog(
                             FilterChip(
                                 selected = wrongOnly,
                                 onClick = { wrongOnly = true },
-                                label = { Text("错题 ${snapshots.count { !it.isCorrect }}") },
+                                label = { Text("错题与未答 ${snapshots.count { !it.isCorrect }}") },
                             )
                         }
                     }
@@ -599,10 +412,15 @@ internal fun ExamSnapshotCard(index: Int, snapshot: ExamQuestionSnapshot) {
             ) {
                 Text(
                     "第 ${index + 1} 题 · ${snapshot.category}",
+                    modifier = Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(statusText, color = statusColor, fontWeight = FontWeight.SemiBold)
+            }
+            snapshot.pointsLabel?.let { points ->
+                Text("本题 $points", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(snapshot.text, fontWeight = FontWeight.SemiBold)
             Text(
@@ -616,11 +434,9 @@ internal fun ExamSnapshotCard(index: Int, snapshot: ExamQuestionSnapshot) {
             Text("正确答案：${snapshotCorrectAnswer(snapshot)}")
             if (snapshot.explanation.isNotBlank()) {
                 HorizontalDivider()
-                Text(
-                    "解析：${snapshot.explanation}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                QuestionExplanation(snapshot.explanation)
             }
+            RelatedLesson(snapshot.text, snapshot.explanation)
         }
     }
 }
@@ -649,18 +465,14 @@ internal fun AllStatisticsDialog(
     questions: List<Question>,
     studyDays: List<StudyDay>,
     examResults: List<MockExamResult>,
+    totals: StudyTotals,
+    monthKey: String,
     todayCount: Int,
     onDismiss: () -> Unit,
 ) {
-    val totalAnswered = questions.sumOf { it.answeredCount }
-    val totalCorrect = questions.sumOf { it.correctCount }
-    val accuracy = if (totalAnswered == 0) 0 else totalCorrect * 100 / totalAnswered
-    val monthKey = remember {
-        SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
-    }
     val monthCount = studyDays.filter { it.dateKey.startsWith(monthKey) }
         .sumOf { it.answeredCount }
-    val activeDays = studyDays.count { it.answeredCount > 0 }
+    val activeDays = studyDays.count { it.answeredCount > 0 || it.examCount > 0 }
     val errorCount = questions.count { it.isError }
     val favoriteCount = questions.count { it.isFavorite }
 
@@ -668,7 +480,7 @@ internal fun AllStatisticsDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("全部学习统计")
+                Text("本库学习统计")
                 Text(
                     bank,
                     style = MaterialTheme.typography.bodySmall,
@@ -686,25 +498,27 @@ internal fun AllStatisticsDialog(
                 val rows = listOf(
                     "今日题量" to "$todayCount 题",
                     "本月题量" to "$monthCount 题",
-                    "累计答题" to "$totalAnswered 次",
-                    "累计正确率" to "$accuracy%",
+                    "累计答题" to "${totals.answered} 次",
+                    "累计正确率" to totals.accuracy,
                     "学习天数" to "$activeDays 天",
                     "模拟考试" to "${examResults.size} 次",
+                    "最近成绩" to (examResults.firstOrNull()?.getScore()?.label ?: "—"),
                     "历史错题" to "$errorCount 道",
                     "收藏题目" to "$favoriteCount 道",
                 )
                 items(rows) { (label, value) ->
-                    Card(shape = InnerShape) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(15.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(value, fontWeight = FontWeight.Bold)
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, fontWeight = FontWeight.SemiBold)
                     }
+                }
+                item {
+                    Text("统计按实际作答次数计算，包含练习、独立重做和已交卷的考试作答。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -715,174 +529,67 @@ internal fun AllStatisticsDialog(
 }
 
 @Composable
-internal fun StatCard(
-    label: String,
-    value: String,
-    unit: String,
-    modifier: Modifier = Modifier,
-) {
-    HohoGlassInnerSurface(modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    unit,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MonthlyStudyCalendar(
-    studyDays: List<StudyDay>,
+private fun ResumeStudy(
     bank: String,
+    hasQuestions: Boolean,
+    index: Int,
+    count: Int,
+    onPickBank: () -> Unit,
+    onContinue: () -> Unit,
+    onImport: () -> Unit,
 ) {
-    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
-    val month = remember(monthOffset) {
-        Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, monthOffset)
-        }
-    }
-    val year = month.get(Calendar.YEAR)
-    val monthNumber = month.get(Calendar.MONTH) + 1
-    val daysInMonth = month.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val firstDayOffset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
-    val monthPrefix = String.format(Locale.US, "%04d-%02d", year, monthNumber)
-    val dayData = remember(studyDays, monthPrefix) {
-        studyDays
-            .filter { it.dateKey.startsWith(monthPrefix) }
-            .associateBy { it.dateKey }
-    }
-    val monthlyAnswered = dayData.values.sumOf { it.answeredCount }
-    val activeDays = dayData.values.count { it.answeredCount > 0 || it.examCount > 0 }
-    val monthlyExams = dayData.values.sumOf { it.examCount }
-    val todayKey = remember {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    }
-    val weeks = ((firstDayOffset + daysInMonth + 6) / 7).coerceAtLeast(5)
-
-    HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("本月学习", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        bank,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { monthOffset-- },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
-                    }
-                    Text(
-                        "$year 年 $monthNumber 月",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    IconButton(
-                        onClick = { monthOffset++ },
-                        modifier = Modifier.size(36.dp),
-                        enabled = monthOffset < 0,
-                    ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
-                    }
-                }
-            }
-
-            Surface(
-                shape = InnerShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BankName(
+                    name = bank, modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+                TextButton(
+                    onClick = onPickBank,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimaryContainer),
                 ) {
-                    Text(
-                        "本月 $monthlyAnswered 题",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "学习 $activeDays 天 · 考试 $monthlyExams 次",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text("选择题库")
+                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
                 }
             }
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { weekday ->
-                    Text(
-                        weekday,
-                        modifier = Modifier.weight(1f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (count > 0) {
+                LinearProgressIndicator(
+                    progress = questionProgress(index, count),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(5.dp).clip(CircleShape),
+                    color = colors.primary,
+                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.12f),
+                )
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(weeks) { week ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        repeat(7) { weekday ->
-                            val day = week * 7 + weekday - firstDayOffset + 1
-                            if (day !in 1..daysInMonth) {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp),
-                                )
-                            } else {
-                                val dateKey =
-                                    String.format(Locale.US, "%s-%02d", monthPrefix, day)
-                                val answeredCount = dayData[dateKey]?.answeredCount ?: 0
-                                CalendarDayCell(
-                                    day = day,
-                                    answeredCount = answeredCount,
-                                    isToday = dateKey == todayKey,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    when {
+                        !hasQuestions -> "此题库还没有题目"
+                        count == 0 -> "当前筛选暂无题目"
+                        else -> "第 ${(index + 1).coerceAtMost(count)} / $count 题"
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(
+                    onClick = if (hasQuestions) onContinue else onImport,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(when {
+                        !hasQuestions -> "去导入"
+                        count == 0 -> "调整筛选"
+                        else -> "继续学习"
+                    })
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
                 }
             }
         }
@@ -890,51 +597,13 @@ internal fun MonthlyStudyCalendar(
 }
 
 @Composable
-internal fun CalendarDayCell(
-    day: Int,
-    answeredCount: Int,
-    isToday: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.height(44.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-        Surface(
-            modifier = Modifier.size(27.dp),
-            shape = CircleShape,
-            color = when {
-                isToday -> MaterialTheme.colorScheme.primary
-                answeredCount > 0 -> MaterialTheme.colorScheme.primaryContainer
-                else -> Color.Transparent
-            },
-            contentColor = when {
-                isToday -> MaterialTheme.colorScheme.onPrimary
-                answeredCount > 0 -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
-            },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    day.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isToday || answeredCount > 0) {
-                        FontWeight.Bold
-                    } else {
-                        FontWeight.Normal
-                    },
-                )
-            }
-        }
-        if (answeredCount > 0) {
-            Text(
-                "$answeredCount 题",
-                fontSize = 9.sp,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-        }
+private fun StudyMetric(label: String, value: String, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        MotionStatistic(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            label, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

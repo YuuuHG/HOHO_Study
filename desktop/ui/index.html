@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>HOHO · 离线学习</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="study.css">
+  <link rel="stylesheet" href="motion.css">
+</head>
+<body>
+  <div id="app"><p class="loading">正在读取本地题库与学习记录…</p></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="bank-dialog" aria-labelledby="bank-title">
+    <form id="bank-form">
+      <h2 id="bank-title"></h2>
+      <input id="bank-name" aria-label="题库名称" placeholder="题库名称" required autocomplete="off">
+      <p id="bank-error" class="bad" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="secondary" id="dismiss-bank">取消</button><button type="submit" class="primary">保存</button></div>
+    </form>
+  </dialog>
+  <dialog id="explanation-dialog" aria-labelledby="explanation-title">
+    <header><h2 id="explanation-title">完整解析</h2><form method="dialog"><button class="secondary small">关闭</button></form></header>
+    <p tabindex="0" class="prewrap"></p>
+  </dialog>
+  <input type="file" id="bank-file" accept=".json,.txt,.md,.markdown,application/json,text/plain,text/markdown" hidden>
+  <dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-text"></p><div class="dialog-actions"><button id="cancel-dialog" class="secondary">取消</button><button id="accept-dialog" class="primary">确认</button></div></dialog>
+  <dialog id="lesson" aria-labelledby="lesson-title">
+    <header><h2 id="lesson-title"></h2><form method="dialog"><button class="secondary small" type="submit">关闭</button></form></header>
+    <video controls playsinline preload="metadata" aria-labelledby="lesson-title" aria-describedby="lesson-summary"></video>
+    <p id="lesson-error" role="alert" hidden>视频无法播放，请检查程序文件是否完整。</p>
+    <p id="lesson-summary"></p>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

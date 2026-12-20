@@ -1,6 +1,8 @@
 package com.example.data.dao
 
 import androidx.room.*
+import com.example.data.backup.BackupPayload
+import com.example.data.backup.BackupSettings
 import com.example.data.model.EncouragementMessage
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
@@ -9,6 +11,24 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface QuestionDao {
+    // Retry updates mastery only: never remove errors or rewrite ordinary practice history.
+    @Query("UPDATE questions SET isMastered = :mastered WHERE id = :id AND bank = :bank AND isError = 1")
+    suspend fun updateReviewMastery(id: Int, bank: String, mastered: Boolean): Int
+
+    @Query("SELECT * FROM questions ORDER BY id ASC")
+    suspend fun readBackupQuestions(): List<Question>
+
+    @Query("SELECT * FROM mock_exam_results ORDER BY date DESC, id DESC")
+    suspend fun readBackupExams(): List<MockExamResult>
+
+    @Query("SELECT * FROM study_days ORDER BY dateKey DESC, bank")
+    suspend fun readBackupDays(): List<StudyDay>
+
+    // Snapshots must not depend on which pages happen to be collecting UI flows.
+    @Transaction
+    suspend fun readBackup(settings: BackupSettings) =
+        BackupPayload(readBackupQuestions(), readBackupExams(), readBackupDays(), settings)
+
     @Query("SELECT * FROM questions ORDER BY id ASC")
     fun getAllQuestions(): Flow<List<Question>>
 
@@ -74,6 +94,19 @@ interface QuestionDao {
         incrementStudyDay(dateKey, bank, answered, correct, exams)
     }
 
+    @Transaction
+    suspend fun recordPractice(question: Question, dateKey: String, correct: Boolean) {
+        updateQuestion(question)
+        recordStudy(dateKey, question.bank, 1, if (correct) 1 else 0, 0)
+    }
+
+    // Reattempts count toward the day, without replacing the original practice answer.
+    @Transaction
+    suspend fun recordReview(question: Question, dateKey: String, correct: Boolean) {
+        updateReviewMastery(question.id, question.bank, correct)
+        recordStudy(dateKey, question.bank, 1, if (correct) 1 else 0, 0)
+    }
+
     @Query("DELETE FROM study_days WHERE bank = :bank")
     suspend fun deleteStudyDaysByBank(bank: String)
 
@@ -104,8 +137,30 @@ interface QuestionDao {
     @Query("SELECT COUNT(*) FROM questions WHERE bank = :bank")
     suspend fun getQuestionsCountByBank(bank: String): Int
 
-    @Query("UPDATE questions SET bank = '高压电工题库' WHERE bank = '电工题库'")
-    suspend fun renameElectricianBank()
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM questions WHERE bank = :bank)
+            OR EXISTS(SELECT 1 FROM study_days WHERE bank = :bank)
+            OR EXISTS(SELECT 1 FROM mock_exam_results WHERE bank = :bank)
+    """)
+    suspend fun hasBankData(bank: String): Boolean
+
+    @Query("UPDATE questions SET bank = :target WHERE bank = :source")
+    suspend fun renameQuestions(source: String, target: String)
+
+    @Query("UPDATE study_days SET bank = :target WHERE bank = :source")
+    suspend fun renameStudyDays(source: String, target: String)
+
+    @Query("UPDATE mock_exam_results SET bank = :target WHERE bank = :source")
+    suspend fun renameExamResults(source: String, target: String)
+
+    @Transaction
+    suspend fun renameBank(source: String, target: String): Boolean {
+        if (source.isBlank() || target.isBlank() || source == target || hasBankData(target)) return false
+        renameQuestions(source, target)
+        renameStudyDays(source, target)
+        renameExamResults(source, target)
+        return true
+    }
 
     // Mock Exam Results
     @Query("SELECT * FROM mock_exam_results ORDER BY date DESC")

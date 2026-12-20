@@ -1,19 +1,15 @@
 package com.example.data.repository
 
-import android.content.Context
+import com.example.data.backup.BackupSettings
 import com.example.data.dao.QuestionDao
 import com.example.data.model.EncouragementMessageDefaults
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
-import com.example.data.model.QuestionParser
 import com.example.data.model.StudyDay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class QuestionRepository(
     private val questionDao: QuestionDao,
-    private val context: Context,
 ) {
     val allQuestions: Flow<List<Question>> = questionDao.getAllQuestions()
     val errorQuestions: Flow<List<Question>> = questionDao.getErrorQuestions()
@@ -34,8 +30,15 @@ class QuestionRepository(
     suspend fun insertQuestion(question: Question) = questionDao.insertQuestion(question)
     suspend fun insertQuestions(questions: List<Question>) = questionDao.insertQuestions(questions)
     suspend fun updateQuestion(question: Question) = questionDao.updateQuestion(question)
+    suspend fun recordPractice(question: Question, date: String, correct: Boolean) =
+        questionDao.recordPractice(question, date, correct)
+    suspend fun recordReview(question: Question, date: String, correct: Boolean) =
+        questionDao.recordReview(question, date, correct)
+    suspend fun readBackup(settings: BackupSettings) = questionDao.readBackup(settings)
     suspend fun deleteQuestion(question: Question) = questionDao.deleteQuestion(question)
     suspend fun deleteBank(bank: String) = questionDao.deleteBankWithData(bank)
+
+    suspend fun renameBank(source: String, target: String) = questionDao.renameBank(source, target)
 
     suspend fun deleteBankQuestionsByType(bank: String, type: String) =
         questionDao.deleteBankQuestionsByType(bank, type)
@@ -83,17 +86,6 @@ class QuestionRepository(
 
     suspend fun resetAllProgress(bank: String) =
         questionDao.resetAllProgress(bank)
-
-    suspend fun prepopulateIfEmpty() {
-        if (questionDao.getQuestionsCountByBank("机器人题库") != 0) return
-        val questions = withContext(Dispatchers.Default) {
-            val raw = context.assets.open("robot_questions.json")
-                .bufferedReader()
-                .use { it.readText() }
-            QuestionParser.parse(raw, "机器人题库")
-        }
-        questionDao.insertQuestions(questions)
-    }
 
     suspend fun prepopulateEncouragementsIfEmpty() {
         if (questionDao.getEncouragementCount() == 0) {

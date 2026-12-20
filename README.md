@@ -1,134 +1,44 @@
 # HOHO · 好好刷题
 
-HOHO 是一款离线优先的 Android 刷题应用，适合职业考试、课程复习和自建题库训练。应用采用蓝白简约界面，以“少打扰、进度不丢、题目可管理”为核心，不需要账号、网络服务或第三方 AI 密钥。
+**用自己的题目练习，在手机和电脑上离线复习。** HOHO 适合整理课程笔记、自测和备考：把一份题目文件导入本地，按章节或随机练习，自己配一张限时试卷，最后回到错题本重新作答。无需注册，没有云端账号。
 
-当前版本：**v0.1.13**
+[下载安装包](https://github.com/YuuuHG/HOHO_Study/releases/tag/v0.3.1) · [快速上手](docs/USER_GUIDE.md) · [制作题库](docs/QUESTION_FORMAT.md) · [开发与构建](docs/DEVELOPMENT.md)
 
-## 核心功能
+## 选择版本
 
-- 首页学习概览、月度日历、每日题量和题库正确率
-- 当前题库完整考试历史，支持逐题回看、错题分析和单独重置
-- 顺序练习、稳定随机练习与多分类组合筛选
-- 独立错题专项，只练当前题库的历史错题
-- 精确恢复上次练习位置，随时重新开始本轮
-- 单选/判断即时判题，多选确认后判题
-- 练习页可编辑题干、A/B/C/D 选项、分类和解析
-- 完整显示题干、选项、正确答案与解析
-- 错题历史、已掌握状态、收藏、错误次数和收藏重置
-- 自定义模拟考试题量与时长，随机题目和随机选项
-- 倒计时自动交卷、随时提前交卷、完整答案解析
-- 创建、导入、编辑和删除多个题库
-- 完整备份与恢复，数据库版本升级保留旧数据
-- 深色/浅色/跟随系统三档主题与字体大小调节
-- 可编辑每日提醒、100 条不重复鼓励语
-- 每日 30 题目标使用低粒子 Custom Canvas 风格彩带和轻音效反馈
-- 考试成绩大于 90 分时显示从顶部向下发射的 SVG 形状彩带
-- 蓝白低饱和 Corporate Clean 风格的统一卡片与紧凑 Tab 栏
-- Tab 栏既可点击切换，也可按住后左右拖动乳白胶囊切换
-- Android 7.0（API 24）及以上完全离线运行
-
-## 内置题库
-
-当前内置 1007 道机器人题：
-
-- 单选题：638 道
-- 多选题：142 道
-- 判断题：227 道
-- 归一化分类：16 个
-- 待核对结构异常题：4 道
-
-应用支持在设置中创建新题库，并通过 JSON、TXT 或 Markdown 文件批量导入题目。内置题库只是默认内容，不限制后续扩展。
-
-## 使用入口
-
-| 页面 | 用途 |
-| --- | --- |
-| 首页 | 继续上次练习、完整统计、月度日历和考试历史复盘 |
-| 练习 | 顺序刷题、分类筛选、错题专项和重新开始本轮 |
-| 考试 | 配置模拟试卷、限时考试、提前交卷和答案复盘 |
-| 复习 | 查看错题、未掌握题、收藏题和错误次数 |
-| 设置 | 切换及管理题库、备份恢复、主题、字号和提醒 |
-
-详细操作说明见 [用户指南](docs/USER_GUIDE.md)，版本变化见 [更新日志](CHANGELOG.md)。
-
-## 题库格式与模板
-
-可直接下载并修改以下标准模板：
-
-- [JSON 题库模板](docs/question-bank-templates/HOHO-question-template.json)
-- [TXT 题库模板](docs/question-bank-templates/HOHO-question-template.txt)
-- [Markdown 题库模板](docs/question-bank-templates/HOHO-question-template.md)
-
-JSON 是最稳定、最适合大量题目的格式。每道题支持以下字段：
-
-| 字段 | 是否必填 | 写法 |
+| 平台 | 下载 | 适合哪种用法 |
 | --- | --- | --- |
-| `type` | 建议填写 | `single`、`multiple` 或 `true_false` |
-| `text` | 是 | 完整题干 |
-| `options` | 单选/多选必填 | 字符串数组；判断题可以写“正确”“错误” |
-| `correctAnswer` | 是 | 单选写 `A`；多选写 `ACD`；判断写 `正确` 或 `错误` |
-| `explanation` | 否 | 答题后显示的解析 |
-| `category` | 否 | 分类筛选名称，缺省时归入“导入” |
-| `tagsRaw` | 否 | 多个标签用英文逗号分隔 |
-| `needsReview` | 否 | `true` 表示“待核对”，默认 `false` |
-| `bank` | 否 | 不填写则导入当前题库；填写后以文件中的题库名为准 |
+| Android 7.0 及以上 | [手机版 0.1.18 · APK](https://github.com/YuuuHG/HOHO_Study/releases/download/v0.3.1/HOHO-Android-0.1.18.apk) | 在手机上安装，利用碎片时间学习 |
+| Windows 10 / 11 x64 | [便携版 0.3.1 · ZIP](https://github.com/YuuuHG/HOHO_Study/releases/download/v0.3.1/HOHO-Windows-0.3.1-x64-Portable.zip) | 解压整个文件夹，打开 `HOHO.exe`，数据随目录移动 |
+| Windows 10 / 11 x64 | [安装版 0.3.1 · EXE](https://github.com/YuuuHG/HOHO_Study/releases/download/v0.3.1/HOHO-Windows-0.3.1-x64-Setup.exe) | 安装到当前用户，从开始菜单启动，数据与程序分开存放 |
 
-TXT/Markdown 每道题使用“题目、题型、选项、答案、解析、分类”字段。多道题之间建议空一行；下一道题必须再次以“题目：”或 Markdown 数字标题开始。
+**三个版本均不附带题库或个人记录。** 新装显示「我的题库 · 0 题」是正常状态。在「设置 → 题库管理 → 导入到当前题库」选择 JSON、TXT 或 Markdown 文件即可开始。旧用户升级前请先导出完整备份；应用不会因升级到无题库版主动清除已有题目。
 
-导入步骤：进入“设置” → 选择或新建题库 → “导入到当前题库” → 选择模板文件。导入前请确认答案字母与选项顺序一致。
+发布页的 Source code 是源码，不是便携版。[下载 SHA-256 校验清单](https://github.com/YuuuHG/HOHO_Study/releases/download/v0.3.1/SHA256SUMS.txt) · [核验方法](docs/USER_GUIDE.md#下载与安装)
 
-## 数据与隐私
+## 看一次完整的学习过程
 
-- 所有题库、进度、错题、考试记录和学习日历默认只保存在设备本地。
-- 应用不上传题目，不包含广告、埋点或账号系统。
-- 当前 Room 数据库版本为 4，从旧版本升级时使用显式 Migration 保留数据。
-- v0.1.6 起考试记录包含完整试卷快照，并跟随完整备份迁移。
-- 建议更新应用前在设置中导出完整备份。
+点击预览图或下方链接打开完整 MP4。演示中的古诗词仅用于展示操作，安装后不会出现在题库里。两端的设置页也可以离线播放。
 
-## 设备要求
+<table>
+<tr><th>Android · 触屏操作</th><th>Windows · 键鼠操作</th></tr>
+<tr>
+<td align="center"><a href="https://github.com/YuuuHG/HOHO_Study/raw/refs/heads/main/app/src/main/res/raw/hoho_guide.mp4"><img src="docs/demo/android.gif" width="196" alt="手机：切换题库、查看日历、做题、组卷和重做错题"></a></td>
+<td align="center"><a href="https://github.com/YuuuHG/HOHO_Study/raw/refs/heads/main/desktop/ui/media/hoho-guide.mp4"><img src="docs/demo/windows.gif" width="620" alt="电脑：从学习总览进入练习、查看解析、限时考试及复习"></a></td>
+</tr>
+<tr>
+<td align="center"><a href="app/src/main/res/raw/hoho_guide.mp4">手机版完整演示 · 41 秒</a></td>
+<td align="center"><a href="desktop/ui/media/hoho-guide.mp4">电脑版完整演示 · 53 秒</a></td>
+</tr>
+</table>
 
-### 最低配置
+## 每天怎么用
 
-- Android 7.0（API 24）
-- 2 GB RAM
-- ARM64 或主流 32 位 ARM 处理器
-- 约 150 MB 可用存储空间
-- 可完全离线使用；低性能设备上阴影、滑动和礼花动画可能不够流畅
+- **首页**：选中题库后继续上一轮。点击日历上的一天，查看当天各个题库分别做了多少题。
+- **练习**：按顺序、随机或分类作答。翻回上一题可以看到本轮选择，答后直接阅读解析。
+- **模拟考试**：按题型设置题数、每题分值与时长，交卷后逐题复盘。
+- **复习**：筛选待巩固、已掌握或收藏，在原页面连续重做。答对后保留历史错误次数。
 
-### 推荐配置
+手机和电脑各自保存数据，不会自动同步。换设备时请先阅读[手动迁移与备份](docs/USER_GUIDE.md#手动迁移与备份)：**导入题目是追加，从备份恢复是替换。**
 
-- Android 10 及以上
-- 4 GB RAM 及以上
-- 现代 ARM64 处理器
-- 300 MB 以上可用存储空间
-- 60 Hz 或更高刷新率屏幕
-
-安装包本身约 17 MB，额外空间用于题库导入、考试快照、学习记录和备份文件。Android 7 使用兼容的半透明渐变、高光边框和柔和阴影模拟玻璃材质，不依赖 Android 12 的实时背景模糊。
-
-## 本地构建
-
-要求：
-
-- JDK 17
-- Android SDK 35
-- Gradle 8.9
-
-在项目根目录执行：
-
-```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
-
-生成的 APK 位于：
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-## 题库维护
-
-`tools/build-question-assets.js` 用于整理题库源数据、统一分类并生成应用内置资源。处理过程不会静默修改正确答案；无法可靠判断的数据会标记为“待核对”。
-
-## 版本发布
-
-v0.1.0～v0.1.13 的 Release 文案位于 [`docs/releases`](docs/releases)，可以直接用于 GitHub Releases。
+[项目介绍](ABOUT.md) · [动效规范](motion-design-system/README.md) · [更新记录](CHANGELOG.md)

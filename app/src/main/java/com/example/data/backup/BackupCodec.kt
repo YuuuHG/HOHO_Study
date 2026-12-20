@@ -1,5 +1,6 @@
 package com.example.data.backup
 
+import com.example.data.model.DEFAULT_BANK
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.QuestionParser
@@ -99,7 +100,7 @@ object BackupCodec {
         require(version in 1..SchemaVersion) { "不支持的备份版本：$version" }
         val sourceQuestions = root.optJSONArray("questions")
             ?: throw IllegalArgumentException("备份缺少 questions 字段")
-        val questions = QuestionParser.parse(content, "机器人题库")
+        val questions = QuestionParser.parse(content, DEFAULT_BANK)
         require(questions.isNotEmpty()) { "备份中没有可恢复的题目" }
         require(questions.size == sourceQuestions.length()) {
             "备份题目不完整：应有 ${sourceQuestions.length()} 道，实际解析 ${questions.size} 道"
@@ -114,7 +115,7 @@ object BackupCodec {
                 correctAnswers = item.optInt("correctAnswers", 0),
                 durationSeconds = item.optInt("durationSeconds", 0),
                 category = item.optString("category", "综合模拟"),
-                bank = item.optString("bank", "机器人题库"),
+                bank = item.optString("bank", DEFAULT_BANK),
                 detailsJson = item.optString("detailsJson", "[]"),
             )
         }
@@ -123,7 +124,7 @@ object BackupCodec {
             val item = days.getJSONObject(index)
             StudyDay(
                 dateKey = item.getString("dateKey"),
-                bank = item.optString("bank", "机器人题库"),
+                bank = item.optString("bank", DEFAULT_BANK),
                 answeredCount = item.optInt("answeredCount", 0),
                 correctCount = item.optInt("correctCount", 0),
                 examCount = item.optInt("examCount", 0),

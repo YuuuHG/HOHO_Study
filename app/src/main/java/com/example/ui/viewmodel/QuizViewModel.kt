@@ -2,23 +2,26 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.backup.BackupCodec
-import com.example.data.backup.BackupPayload
 import com.example.data.backup.BackupSettings
 import com.example.data.importer.QuestionImportPolicy
+import com.example.data.model.DEFAULT_BANK
 import com.example.data.model.ExamQuestionSnapshot
 import com.example.data.model.ExamSnapshotCodec
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.StudyDay
 import com.example.data.repository.QuestionRepository
+import com.example.domain.ExamPlan
 import com.example.domain.PracticeQuestionOrderer
 import com.example.domain.PracticeOrder
 import com.example.reminder.ReminderScheduler
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -59,7 +62,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
     // Question Bank Selector
     private val _selectedBank =
-        MutableStateFlow(preferences.getString("selected_bank", "机器人题库") ?: "机器人题库")
+        MutableStateFlow(preferences.getString("selected_bank", DEFAULT_BANK) ?: DEFAULT_BANK)
     val selectedBank: StateFlow<String> = _selectedBank.asStateFlow()
     private val _customBanks = MutableStateFlow(
         preferences.getStringSet("custom_banks", emptySet()).orEmpty().toSet()
@@ -81,13 +84,21 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     )
     val practiceOrder: StateFlow<PracticeOrder> = _practiceOrder.asStateFlow()
     private val _practiceOrderSeed = MutableStateFlow(
-        preferences.getLong("practice_order_seed", System.currentTimeMillis())
+        preferences.getLong("practice_order_seed", System.currentTimeMillis()).also {
+            if (!preferences.contains("practice_order_seed")) preferences.edit().putLong("practice_order_seed", it).apply()
+        }
     )
+    private val roundStore = com.example.domain.PracticeRoundStore(preferences)
+    private val _practiceRoundGeneration = MutableStateFlow(roundStore.generation())
+    val practiceRoundGeneration = _practiceRoundGeneration.asStateFlow()
+    fun shouldRestorePracticeAnswer(question: Question): Boolean = roundStore.shouldRestore(question.bank, question.id)
+
+    private fun beginPracticeRound() {
+        _practiceRoundGeneration.value = roundStore.restart(_selectedBank.value)
+    }
 
     // Database Flows
-    val allQuestions: StateFlow<List<Question>>
     val allBanks: StateFlow<List<String>>
-    val allMockExamResults: StateFlow<List<MockExamResult>>
     val allStudyDays: StateFlow<List<StudyDay>>
 
     // Indices for Practice mode (separate index kept per question bank)
@@ -109,36 +120,46 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private val _examTimeLeftSeconds = MutableStateFlow(0)
     val examTimeLeftSeconds: StateFlow<Int> = _examTimeLeftSeconds.asStateFlow()
 
-    private val _examTotalDurationSeconds = MutableStateFlow(0)
+    private val examPlans = mutableMapOf<String, ExamPlan>()
+    fun lastExamPlan(bank: String): ExamPlan? = examPlans[bank]
+    var activeExamPlan: ExamPlan? = null
+        private set
+    private val _examSnapshots = MutableStateFlow<List<ExamQuestionSnapshot>>(emptyList())
+    val examSnapshots = _examSnapshots.asStateFlow()
+    private val _savingExam = MutableStateFlow(false)
+    val savingExam = _savingExam.asStateFlow()
+    private val _examSaveFailed = MutableStateFlow(false)
+    val examSaveFailed = _examSaveFailed.asStateFlow()
     private var examTimerJob: Job? = null
 
     init {
         val database = AppDatabase.getDatabase(application)
-        repository = QuestionRepository(database.questionDao(), application)
+        repository = QuestionRepository(database.questionDao())
 
         // Initialize streams
-        allQuestions = repository.allQuestions
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         allBanks = combine(repository.allBanks, _customBanks) { stored, custom ->
-            (stored + custom).distinct().sorted().ifEmpty { listOf("机器人题库") }
+            (stored + custom).distinct().sorted().ifEmpty { listOf(DEFAULT_BANK) }
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
-            listOf("机器人题库"),
+            listOf(_selectedBank.value),
         )
 
-        allMockExamResults = repository.mockExamResults
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         allStudyDays = repository.studyDays
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-        // Prepopulate if empty
+        // Older installs could have local questions without a selected_bank preference.
+        // Keep their data and filters; never populate a new database with example questions.
+        val initialBank = _selectedBank.value
         viewModelScope.launch {
-            if (!preferences.getBoolean("initial_questions_seeded", false)) {
-                repository.prepopulateIfEmpty()
-                preferences.edit().putBoolean("initial_questions_seeded", true).apply()
+            val stored = repository.allBanks.first()
+            val banks = stored + _customBanks.value
+            if (_selectedBank.value == initialBank && initialBank !in banks) {
+                val restored = banks.firstOrNull() ?: DEFAULT_BANK
+                _selectedBank.value = restored
+                preferences.edit().putString("selected_bank", restored).apply()
             }
             repository.prepopulateEncouragementsIfEmpty()
         }
@@ -165,7 +186,8 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _practiceOrder,
         _practiceOrderSeed,
     ) { filtered, order, seed ->
-        PracticeQuestionOrderer.order(filtered, order, seed, _selectedBank.value)
+        val bank = filtered.firstOrNull()?.bank ?: _selectedBank.value
+        PracticeQuestionOrderer.order(filtered, order, seed, roundStore.shuffleIdentity(bank))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -175,6 +197,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                     _currentPracticeIndex.value = 0
                     return@collect
                 }
+                if (questions.first().bank != _selectedBank.value) return@collect
                 val savedId = preferences.getInt(practiceQuestionKey(), -1)
                 val restoredIndex = questions.indexOfFirst { it.id == savedId }
                 _currentPracticeIndex.value =
@@ -211,11 +234,13 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectTab(tab: QuizTab) {
+        if (_examState.value == ExamState.IN_PROGRESS && tab != QuizTab.EXAM) return
         _currentTab.value = tab
         preferences.edit().putString("current_tab", tab.name).apply()
     }
 
     fun selectBank(bank: String) {
+        if (_examState.value == ExamState.IN_PROGRESS || bank.isBlank()) return
         _selectedBank.value = bank
         preferences.edit().putString("selected_bank", bank).apply()
         _selectedCategories.value = emptySet()
@@ -224,13 +249,72 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         _currentPracticeIndex.value = 0
     }
 
-    fun createBank(name: String) {
+    private var renamingBank = false
+
+    fun renameBank(source: String, name: String, onFinished: (String?) -> Unit) {
+        val target = name.trim()
+        if (renamingBank || _examState.value == ExamState.IN_PROGRESS || source != _selectedBank.value) {
+            onFinished("题库状态已变化，请重新选择")
+            return
+        }
+        if (target.isBlank() || target == source || target in allBanks.value || target in _customBanks.value) {
+            onFinished("请使用其他题库名称")
+            return
+        }
+        renamingBank = true
+        viewModelScope.launch {
+            val failure = try {
+                if (repository.renameBank(source, target)) {
+                    val banks = _customBanks.value - source + target
+                    val editor = preferences.edit().putStringSet("custom_banks", banks)
+                    roundStore.moveBank(source, target, editor)
+                    practiceIndexMap.remove(source)?.let { practiceIndexMap[target] = it }
+                    examPlans.remove(source)?.let { examPlans[target] = it.copy(bank = target) }
+                    if (activeExamPlan?.bank == source) activeExamPlan = activeExamPlan?.copy(bank = target)
+                    _customBanks.value = banks
+                    if (_selectedBank.value == source) {
+                        editor.putString("selected_bank", target)
+                        _selectedBank.value = target
+                    }
+                    editor.apply()
+                    null
+                } else "该名称下已有学习记录，请换一个名称"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "保存失败，请重试"
+            } finally {
+                renamingBank = false
+            }
+            onFinished(failure)
+        }
+    }
+
+    fun createBank(name: String, onFinished: (String?) -> Unit = {}) {
         val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
-        val updated = _customBanks.value + cleanName
-        _customBanks.value = updated
-        preferences.edit().putStringSet("custom_banks", updated).apply()
-        selectBank(cleanName)
+        viewModelScope.launch {
+            // The picker flow can still hold its initial list when Settings first opens.
+            val failure = try {
+                when {
+                    cleanName.isEmpty() -> "请输入题库名称"
+                    cleanName in repository.allBanks.first() || cleanName in _customBanks.value ->
+                        "已有同名题库，请换一个名称"
+                    renamingBank || _examState.value == ExamState.IN_PROGRESS -> "题库状态已变化，请重试"
+                    else -> {
+                        val updated = _customBanks.value + cleanName
+                        _customBanks.value = updated
+                        preferences.edit().putStringSet("custom_banks", updated).apply()
+                        selectBank(cleanName)
+                        null
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "创建失败，请重试"
+            }
+            onFinished(failure)
+        }
     }
 
     fun setCategory(category: String) {
@@ -263,6 +347,9 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reshufflePractice() {
         val seed = System.nanoTime()
+        beginPracticeRound()
+        preferences.edit().remove(practiceQuestionKey()).apply()
+        _currentPracticeIndex.value = 0
         _practiceOrderSeed.value = seed
         preferences.edit().putLong("practice_order_seed", seed).apply()
         _currentPracticeIndex.value = 0
@@ -346,6 +433,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restartPracticeRound() {
+        beginPracticeRound()
         _currentPracticeIndex.value = 0
         practiceIndexMap[_selectedBank.value] = 0
         filteredQuestions.value.firstOrNull()?.let {
@@ -353,7 +441,15 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun submitReviewAnswer(question: Question, selectedAnswers: List<String>) {
+        if (!com.example.domain.ReviewQuestions.canGrade(question) || selectedAnswers.isEmpty()) return
+        viewModelScope.launch {
+            repository.recordReview(question, currentDateKey(), question.isAnswerCorrect(selectedAnswers))
+        }
+    }
+
     fun submitPracticeAnswer(question: Question, selectedAnswers: List<String>) {
+        val submissionRound = roundStore.generation()
         val isCorrect = question.isAnswerCorrect(selectedAnswers)
         val selectedAnswerJoined = selectedAnswers.joinToString("///")
         val updated = question.copy(
@@ -362,18 +458,13 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
             userSelectedAnswer = selectedAnswerJoined,
             isLastAnswerCorrect = isCorrect,
             isError = question.isError || !isCorrect,
-            isMastered = question.isMastered || (question.isError && isCorrect),
+            isMastered = question.isError && isCorrect,
             errorCount = question.errorCount + if (isCorrect) 0 else 1,
             timestamp = System.currentTimeMillis()
         )
         viewModelScope.launch {
-            repository.updateQuestion(updated)
-            repository.recordStudy(
-                dateKey = currentDateKey(),
-                bank = question.bank,
-                answered = 1,
-                correct = if (isCorrect) 1 else 0,
-            )
+            repository.recordPractice(updated, currentDateKey(), isCorrect)
+            if (roundStore.generation() == submissionRound) roundStore.answered(question.bank, question.id)
         }
     }
 
@@ -447,15 +538,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
             practiceIndexMap[bank] = 0
             _currentPracticeIndex.value = 0
             
-            // Check remaining banks in allBanks
-            val remaining = allBanks.value.filter { it != bank }
-            if (remaining.isNotEmpty()) {
-                _selectedBank.value = remaining[0]
-                _currentPracticeIndex.value = practiceIndexMap[remaining[0]] ?: 0
-            } else {
-                _selectedBank.value = "机器人题库"
-                _currentPracticeIndex.value = 0
-            }
+            selectBank((repository.allBanks.first() + updatedCustom).firstOrNull() ?: DEFAULT_BANK)
         }
     }
 
@@ -487,10 +570,14 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 
+                // A slow import must not override a later choice made from another tab.
+                if (targetBank != _selectedBank.value && targetBank !in _customBanks.value &&
+                    targetBank !in repository.allBanks.first()
+                ) {
+                    _importResultState.value = "目标题库已更改，请重新选择后导入。"
+                    return@launch
+                }
                 repository.insertQuestions(parsed)
-                
-                // Switch to the first imported bank
-                selectBank(targetBank)
 
                 _importResultState.value = "成功导入 ${parsed.size} 道题目至『$targetBank』！"
             } catch (e: Exception) {
@@ -503,28 +590,26 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     fun createBackup(onReady: (String) -> Unit) {
         viewModelScope.launch {
             val content = withContext(Dispatchers.Default) { buildBackup() }
-            onReady(content)
+            if (content == null) {
+                _importResultState.value = "暂无题目可备份，请先导入题目。"
+            } else {
+                onReady(content)
+            }
         }
     }
 
-    private fun buildBackup(): String {
-        return BackupCodec.encode(
-            BackupPayload(
-                questions = allQuestions.value,
-                examResults = allMockExamResults.value,
-                studyDays = allStudyDays.value,
-                settings = BackupSettings(
-                    themeMode = preferences.getString("theme_mode", "SYSTEM").orEmpty(),
-                    fontScale = preferences.getFloat("font_scale", 1f),
-                    dailyReminder = preferences.getBoolean("daily_reminder", true),
-                    reminderHour = preferences.getInt("reminder_hour", 20),
-                    reminderMinute = preferences.getInt("reminder_minute", 30),
-                    customReminderMessage =
-                        preferences.getString("custom_reminder_message", "").orEmpty(),
-                    customBanks = _customBanks.value,
-                ),
-            )
+    private suspend fun buildBackup(): String? {
+        val settings = BackupSettings(
+            themeMode = preferences.getString("theme_mode", "SYSTEM").orEmpty(),
+            fontScale = preferences.getFloat("font_scale", 1f),
+            dailyReminder = preferences.getBoolean("daily_reminder", true),
+            reminderHour = preferences.getInt("reminder_hour", 20),
+            reminderMinute = preferences.getInt("reminder_minute", 30),
+            customReminderMessage = preferences.getString("custom_reminder_message", "").orEmpty(),
+            customBanks = _customBanks.value,
         )
+        val payload = repository.readBackup(settings)
+        return if (payload.questions.isEmpty()) null else BackupCodec.encode(payload)
     }
 
     fun restoreBackup(rawContent: String) {
@@ -534,6 +619,10 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 repository.restoreBackup(payload.questions, payload.examResults, payload.studyDays)
                 val settings = payload.settings
                 _customBanks.value = settings.customBanks
+                val restoredBanks = payload.questions.map { it.bank }.toSet() + settings.customBanks
+                if (_selectedBank.value !in restoredBanks) {
+                    selectBank(restoredBanks.firstOrNull() ?: DEFAULT_BANK)
+                }
                 preferences.edit()
                     .putString("theme_mode", settings.themeMode)
                     .putFloat("font_scale", settings.fontScale)
@@ -557,154 +646,112 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Mock Exam Engine (draws strictly from the selected bank with 50 True/False, 50 Single, 20 Multi-choice)
-    fun startMockExam(
-        singleCount: Int = 50,
-        trueFalseCount: Int = 50,
-        multipleCount: Int = 20,
-        durationMinutes: Int = 120,
-    ) {
-        val available = currentBankQuestions.value
-        if (available.isEmpty()) return
+    fun startMockExam(plan: ExamPlan): Boolean {
+        if (_examState.value != ExamState.IDLE || plan.bank != _selectedBank.value) return false
+        val questions = plan.draw(currentBankQuestions.value)
+        if (questions.isEmpty()) return false
 
-        // Partition by type to satisfy the specific criteria: 50 True/False, 50 Single, 20 Multi
-        val singleChoice = available.filter { it.type == "single" }.shuffled()
-        val trueFalse = available.filter { it.type == "true_false" }.shuffled()
-        val multipleChoice = available.filter { it.type == "multiple" }.shuffled()
-
-        val selectedSingle = singleChoice.take(singleCount)
-        val selectedTrueFalse = trueFalse.take(trueFalseCount)
-        val selectedMultiple = multipleChoice.take(multipleCount)
-
-        // Combine and prioritize meeting the 50/50/20 criteria
-        val selectedSet = (selectedSingle + selectedTrueFalse + selectedMultiple).toMutableSet()
-
-        // If the bank has more questions available but we are short of the requested 120 (due to skewed types),
-        // gracefully fill up the remaining spots using any remaining unused questions from the bank.
-        val questionCount = singleCount + trueFalseCount + multipleCount
-        if (selectedSet.size < questionCount && available.size > selectedSet.size) {
-            val remainingNeeded = questionCount - selectedSet.size
-            val others = available.filter { it !in selectedSet }.shuffled().take(remainingNeeded)
-            selectedSet.addAll(others)
-        }
-
-        var selected = selectedSet.toList().shuffled()
-
-        // Absolute fallback if selected list is empty
-        if (selected.isEmpty()) {
-            selected = available.shuffled().take(questionCount)
-        }
-
-        _examQuestions.value = selected
+        examPlans[plan.bank] = plan
+        activeExamPlan = plan
+        _examQuestions.value = questions
         _examAnswers.value = emptyMap()
-        _examTimeLeftSeconds.value = durationMinutes * 60
-        _examTotalDurationSeconds.value = durationMinutes * 60
+        _examSaveFailed.value = false
+        _examTimeLeftSeconds.value = plan.minutes * 60
         _examState.value = ExamState.IN_PROGRESS
 
-        // Start timer
+        // A monotonic deadline counts time spent with the screen off too.
+        val deadline = SystemClock.elapsedRealtime() + plan.minutes * 60_000L
         examTimerJob?.cancel()
         examTimerJob = viewModelScope.launch {
-            while (_examTimeLeftSeconds.value > 0 && _examState.value == ExamState.IN_PROGRESS) {
-                delay(1000)
-                _examTimeLeftSeconds.value -= 1
-            }
-            if (_examTimeLeftSeconds.value == 0 && _examState.value == ExamState.IN_PROGRESS) {
-                submitMockExam()
+            while (_examState.value == ExamState.IN_PROGRESS) {
+                val remaining = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+                _examTimeLeftSeconds.value = ((remaining + 999) / 1000).toInt()
+                if (remaining == 0L) {
+                    submitMockExam()
+                    break
+                }
+                delay(minOf(1000L, remaining))
             }
         }
+        return true
     }
 
-    fun selectExamAnswer(questionId: Int, answerOption: String, isSelected: Boolean, isMultipleChoice: Boolean) {
-        val currentAnswers = _examAnswers.value.toMutableMap()
-        val existing = currentAnswers[questionId] ?: emptyList()
-
-        val updatedList = if (isMultipleChoice) {
-            if (isSelected) {
-                (existing + answerOption).distinct()
-            } else {
-                existing - answerOption
-            }
-        } else {
-            listOf(answerOption)
+    fun selectExamAnswer(question: Question, option: String) {
+        if (_examState.value != ExamState.IN_PROGRESS || _savingExam.value || _examSaveFailed.value) return
+        val answers = _examAnswers.value
+        val selection = answers[question.id].orEmpty()
+        val updated = when {
+            question.type != "multiple" -> listOf(option)
+            option in selection -> selection - option
+            else -> selection + option
         }
-
-        currentAnswers[questionId] = updatedList
-        _examAnswers.value = currentAnswers
+        _examAnswers.value = answers + (question.id to updated)
     }
 
     fun submitMockExam() {
+        val plan = activeExamPlan ?: return
+        if (_examState.value != ExamState.IN_PROGRESS || !_savingExam.compareAndSet(false, true)) return
         examTimerJob?.cancel()
-        _examState.value = ExamState.FINISHED
-
+        _examSaveFailed.value = false
         val questions = _examQuestions.value
         val answers = _examAnswers.value
-        var correctCount = 0
-
+        val day = currentDateKey()
+        val duration = plan.minutes * 60 - _examTimeLeftSeconds.value
+        val submittedAt = System.currentTimeMillis()
         viewModelScope.launch {
-            val snapshots = mutableListOf<ExamQuestionSnapshot>()
-            val updatedQuestions = mutableListOf<Question>()
-            questions.forEach { question ->
-                val userSelection = answers[question.id] ?: emptyList()
-                val isCorrect = question.isAnswerCorrect(userSelection)
-                if (isCorrect) correctCount++
-                snapshots += ExamQuestionSnapshot(
-                    questionId = question.id,
-                    text = question.text,
-                    options = question.getOptionsList(),
-                    correctAnswer = question.correctAnswer,
-                    explanation = question.explanation,
-                    category = question.category,
-                    type = question.type,
-                    selectedAnswers = userSelection,
-                    isCorrect = isCorrect,
-                )
-
-                // Update original question history if user answered
-                if (userSelection.isNotEmpty()) {
-                    val selectedAnswerJoined = userSelection.joinToString("///")
-                    val updated = question.copy(
-                        answeredCount = question.answeredCount + 1,
-                        correctCount = question.correctCount + if (isCorrect) 1 else 0,
-                        userSelectedAnswer = selectedAnswerJoined,
-                        isLastAnswerCorrect = isCorrect,
-                        isError = question.isError || !isCorrect,
-                        isMastered = question.isMastered || (question.isError && isCorrect),
-                        errorCount = question.errorCount + if (isCorrect) 0 else 1,
-                        timestamp = System.currentTimeMillis()
+            try {
+                val snapshots = withContext(Dispatchers.Default) {
+                    val graded = plan.grade(questions, answers)
+                    val updates = questions.mapIndexedNotNull { index, question ->
+                        val snapshot = graded[index]
+                        if (snapshot.selectedAnswers.isEmpty()) return@mapIndexedNotNull null
+                        val correct = snapshot.isCorrect
+                        question.copy(
+                            answeredCount = question.answeredCount + 1,
+                            correctCount = question.correctCount + if (correct) 1 else 0,
+                            // Exam answers live in the snapshot, never in the practice draft.
+                            isError = question.isError || !correct,
+                            isMastered = question.isError && correct,
+                            errorCount = question.errorCount + if (correct) 0 else 1,
+                            timestamp = submittedAt,
+                        )
+                    }
+                    val correctCount = graded.count { it.isCorrect }
+                    repository.saveExam(
+                        questions = updates,
+                        result = MockExamResult(
+                            date = submittedAt, totalQuestions = questions.size,
+                            correctAnswers = correctCount, durationSeconds = duration,
+                            bank = plan.bank, detailsJson = ExamSnapshotCodec.encode(graded),
+                        ),
+                        studyDay = StudyDay(
+                            dateKey = day, bank = plan.bank, answeredCount = updates.size,
+                            correctCount = correctCount, examCount = 1,
+                        ),
                     )
-                    updatedQuestions += updated
+                    graded
                 }
+                _examSnapshots.value = snapshots
+                _examState.value = ExamState.FINISHED
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _examSaveFailed.value = true
+            } finally {
+                _savingExam.value = false
             }
-
-            // Save Mock Exam Result (tied to the active bank)
-            val timeSpentSeconds = _examTotalDurationSeconds.value - _examTimeLeftSeconds.value
-            val examResult = MockExamResult(
-                totalQuestions = questions.size,
-                correctAnswers = correctCount,
-                durationSeconds = timeSpentSeconds,
-                category = "综合模拟",
-                bank = _selectedBank.value,
-                detailsJson = ExamSnapshotCodec.encode(snapshots),
-            )
-            repository.saveExam(
-                questions = updatedQuestions,
-                result = examResult,
-                studyDay = StudyDay(
-                    dateKey = currentDateKey(),
-                    bank = _selectedBank.value,
-                    answeredCount = answers.values.count { it.isNotEmpty() },
-                    correctCount = correctCount,
-                    examCount = 1,
-                ),
-            )
         }
     }
 
     fun quitMockExam() {
+        if (_savingExam.value) return
         examTimerJob?.cancel()
         _examState.value = ExamState.IDLE
+        activeExamPlan = null
         _examQuestions.value = emptyList()
         _examAnswers.value = emptyMap()
+        _examSnapshots.value = emptyList()
+        _examSaveFailed.value = false
     }
 
     fun resetMockExamHistory() {

@@ -61,12 +61,14 @@ fun rememberSettingsDocumentActions(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
+            // Keep the import bound to the bank shown when the user picked the file.
+            val targetBank = currentBank
             scope.launch(Dispatchers.IO) {
                 val content = context.contentResolver.openInputStream(it)
                     ?.bufferedReader()?.use { reader -> reader.readText() }
                     ?: return@launch
                 withContext(Dispatchers.Main) {
-                    viewModel.importQuestions(content, currentBank)
+                    viewModel.importQuestions(content, targetBank)
                 }
             }
         }

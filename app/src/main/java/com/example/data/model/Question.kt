@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+const val DEFAULT_BANK = "我的题库"
+
 @Entity(
     tableName = "questions",
     indices = [
@@ -21,7 +23,7 @@ data class Question(
     val explanation: String = "",
     val category: String = "未分类",
     val type: String = "single", // "single", "multiple", "true_false"
-    val bank: String = "机器人题库", // "机器人题库", "电工题库"
+    val bank: String = DEFAULT_BANK,
     val tagsRaw: String = "", // Split by ","
     val needsReview: Boolean = false,
     val isFavorite: Boolean = false,

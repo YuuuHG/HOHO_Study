@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -72,7 +73,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
+import com.example.ui.motion.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -95,7 +96,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.motion.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -108,6 +109,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -135,6 +137,7 @@ import com.example.data.model.ExamQuestionSnapshot
 import com.example.data.model.MockExamResult
 import com.example.data.model.Question
 import com.example.data.model.StudyDay
+import com.example.domain.studyTotals
 import com.example.reminder.ReminderScheduler
 import com.example.ui.documents.rememberSettingsDocumentActions
 import com.example.ui.theme.ThemeMode
@@ -144,6 +147,33 @@ import com.example.ui.viewmodel.QuizViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import kotlin.math.roundToInt
+
+@Composable
+internal fun MotionPreferenceRow() {
+    val motion = LocalHohoMotion.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            value = motion.requested, role = Role.Switch, onValueChange = motion.setRequested,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("界面动效", fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    !motion.requested -> "使用静态反馈，关闭礼花"
+                    motion.lowMemory -> "设备内存受限，当前使用静态反馈"
+                    !motion.systemAllowed -> "系统已关闭动画，当前使用静态反馈"
+                    else -> "翻题、答题反馈与庆祝礼花"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = motion.requested, onCheckedChange = null)
+    }
+}
 
 @Composable
 internal fun SettingsScreen(
@@ -171,7 +201,8 @@ internal fun SettingsScreen(
     }
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
     val banks by viewModel.allBanks.collectAsStateWithLifecycle()
-    val bankQuestions by viewModel.currentBankQuestions.collectAsStateWithLifecycle()
+    val currentQuestions by viewModel.currentBankQuestions.collectAsStateWithLifecycle()
+    val bankQuestions = currentQuestions.takeIf { it.firstOrNull()?.bank == selectedBank }.orEmpty()
     val status by viewModel.importResultState.collectAsStateWithLifecycle()
     var showCreateBank by remember { mutableStateOf(false) }
     var showDeleteBank by remember { mutableStateOf(false) }
@@ -186,71 +217,56 @@ internal fun SettingsScreen(
             ReminderScheduler.setEnabled(context, true, reminderHour, reminderMinute)
         }
     }
-    val answered = bankQuestions.sumOf { it.answeredCount }
-    val accuracy = if (answered == 0) 0 else bankQuestions.sumOf { it.correctCount } * 100 / answered
+    val days by viewModel.studyDaysFiltered.collectAsStateWithLifecycle()
+    val totals = remember(days, bankQuestions, selectedBank) {
+        studyTotals(days.filter { it.bank == selectedBank }, bankQuestions)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp, 16.dp, 20.dp, 124.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, FloatingTabBarClearance),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { ScreenHeader("设置", "题库与应用偏好") }
         item {
-            HohoGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        "当前正在使用",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(
+            SettingsGroupTitle("直接切换题库")
+            Column(
+                Modifier.fillMaxWidth().clip(OuterShape).background(MaterialTheme.colorScheme.surface)
+                    .padding(4.dp),
+            ) {
+                banks.forEach { bank ->
+                    val active = selectedBank == bank
+                    Surface(
+                        selected = active,
+                        onClick = { if (!active) viewModel.selectBank(bank) },
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                selectedBank,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "${bankQuestions.size} 道题 · 正确率 $accuracy%",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text("🦦", fontSize = 38.sp)
-                    }
-                    HorizontalDivider()
-                    Text("直接切换题库", fontWeight = FontWeight.SemiBold)
-                    banks.forEach { bank ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = InnerShape,
-                            color = if (bank == selectedBank) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surface,
-                            contentColor = if (bank == selectedBank) MaterialTheme.colorScheme.onPrimary
+                        shape = InnerShape,
+                        color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onSurface,
-                            onClick = { viewModel.selectBank(bank) },
+                    ) {
+                        Row(
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(15.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(bank, fontWeight = FontWeight.Medium)
-                                if (bank == selectedBank) Icon(Icons.Rounded.CheckCircle, null)
+                            Column(Modifier.weight(1f)) {
+                                BankName(bank, style = MaterialTheme.typography.titleMedium)
+                                if (active) {
+                                    Text(
+                                        "${bankQuestions.size} 道题 · " + if (totals.answered == 0L) "尚未作答" else "正确率 ${totals.accuracy}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                             }
+                            if (active) Icon(Icons.Rounded.CheckCircle, "当前题库", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
         }
         item {
-            SettingsGroupTitle("题库", "创建、导入与维护")
+            SettingsGroupTitle("题库管理")
             SettingsAction(
                 icon = Icons.Rounded.Add,
                 title = "新建题库",
@@ -273,8 +289,9 @@ internal fun SettingsScreen(
                 )
             }
         }
+        item { LearningVideos() }
         item {
-            SettingsGroupTitle("学习与提醒", "安排自己的节奏")
+            SettingsGroupTitle("学习与提醒")
             SettingsAction(
                 icon = Icons.Rounded.Notifications,
                 title = "每日刷题提醒",
@@ -283,7 +300,6 @@ internal fun SettingsScreen(
                 } else {
                     "已关闭 · 开启后每天提醒一次"
                 },
-                onClick = {},
                 trailing = {
                     Switch(
                         checked = reminderEnabled,
@@ -340,9 +356,8 @@ internal fun SettingsScreen(
                 },
             )
             HohoGlassInnerSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showEditReminderMessage = true },
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showEditReminderMessage = true },
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -386,7 +401,7 @@ internal fun SettingsScreen(
             }
         }
         item {
-            SettingsGroupTitle("外观", "阅读更舒服")
+            SettingsGroupTitle("外观与触感")
             HohoGlassInnerSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -437,11 +452,15 @@ internal fun SettingsScreen(
                         valueRange = 0.9f..1.3f,
                         steps = 3,
                     )
+                    MotionPreferenceRow()
+                    MotionGuide()
+                    HorizontalDivider()
+                    VibrationPreference()
                 }
             }
         }
         item {
-            SettingsGroupTitle("数据与备份", "离线数据由你掌控")
+            SettingsGroupTitle("数据与备份")
             SettingsAction(
                 icon = Icons.Rounded.Download,
                 title = "导出完整备份",
@@ -458,35 +477,44 @@ internal fun SettingsScreen(
                 icon = Icons.Rounded.Storage,
                 title = "本地数据库",
                 subtitle = "完全离线 · 数据结构版本 4",
-                onClick = {},
             )
         }
     }
 
     if (showCreateBank) {
         var name by remember { mutableStateOf("") }
+        var saving by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf<String?>(null) }
+        val duplicate = name.trim() in banks
+        val error = if (duplicate) "已有同名题库，请换一个名称" else message
         AlertDialog(
-            onDismissRequest = { showCreateBank = false },
+            onDismissRequest = { if (!saving) showCreateBank = false },
             title = { Text("新建题库") },
             text = {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it; message = null },
                     label = { Text("题库名称") },
                     singleLine = true,
+                    enabled = !saving,
+                    isError = error != null,
+                    supportingText = { Text(error ?: "创建后将切换到新题库。") },
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = name.isNotBlank(),
+                    enabled = !saving && name.isNotBlank() && !duplicate,
                     onClick = {
-                        viewModel.createBank(name)
-                        showCreateBank = false
+                        saving = true
+                        viewModel.createBank(name) { failure ->
+                            saving = false
+                            if (failure == null) showCreateBank = false else message = failure
+                        }
                     },
-                ) { Text("创建") }
+                ) { Text(if (saving) "创建中" else "创建") }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateBank = false }) { Text("取消") }
+                TextButton(enabled = !saving, onClick = { showCreateBank = false }) { Text("取消") }
             },
         )
     }
@@ -573,15 +601,11 @@ internal fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsGroupTitle(title: String, subtitle: String) {
-    Column(modifier = Modifier.padding(bottom = 10.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+internal fun SettingsGroupTitle(title: String) {
+    Text(
+        title, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 @Composable
@@ -589,48 +613,30 @@ internal fun SettingsAction(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     destructive: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     HohoGlassInnerSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp)
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
+        onClick = onClick,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(42.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = if (destructive) MaterialTheme.colorScheme.errorContainer
-                else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (destructive) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null)
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (destructive) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Icon(icon, null, tint = if (destructive) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (trailing != null) trailing()
-            else Icon(Icons.Rounded.ChevronRight, null)
+            else if (onClick != null) Icon(Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -638,8 +644,11 @@ internal fun SettingsAction(
 @Composable
 internal fun ScreenHeader(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        if (subtitle.isNotBlank()) {
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

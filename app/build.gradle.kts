@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.android)
@@ -9,12 +11,29 @@ android {
   namespace = "com.example"
   compileSdk = 35
 
+  // This distribution ships no question data, even when old assets remain locally.
+  // The guide video and UI animation resources live in res/raw.
+  sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
+
   defaultConfig {
     applicationId = "com.hoho.quiz"
     minSdk = 24
     targetSdk = 35
-    versionCode = 14
-    versionName = "0.1.13"
+    versionCode = 19
+    versionName = "0.1.18"
+
+    // Compile the same offline design tokens as the desktop bundle. Track edits in Gradle's cache.
+    val motionSpec = rootProject.layout.projectDirectory.file("motion-design-system/tokens.json")
+    val tokens = JsonSlurper().parseText(providers.fileContents(motionSpec).asText.get()) as Map<*, *>
+    tokens.forEach { (name, value) ->
+      require(value is Number && value.toDouble() > 0 && name.toString().matches(Regex("[a-z][a-zA-Z]+")))
+      val key = "MOTION_" + name.toString().replace(Regex("[A-Z]")) { "_${it.value}" }.uppercase()
+      if (key.endsWith("_MS")) {
+        buildConfigField("int", key, value.toInt().toString())
+      } else {
+        buildConfigField("float", key, "${value}f")
+      }
+    }
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -38,6 +57,10 @@ android {
     buildConfig = true
   }
 
+  testOptions {
+    unitTests.isIncludeAndroidResources = true
+  }
+
   packaging {
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
   }
@@ -53,6 +76,7 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
+  implementation(libs.lottie.compose)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
@@ -70,7 +94,11 @@ dependencies {
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.room.testing)
   testImplementation(libs.robolectric)
-  testImplementation("org.json:json:20240303")
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.espresso.core)
+  testImplementation(libs.androidx.runner)
+  testImplementation(libs.json)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

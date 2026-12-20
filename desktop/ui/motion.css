@@ -1,0 +1,67 @@
+[data-motion="off"] * { transition: none !important; scroll-behavior: auto !important; }
+[data-motion="off"] button:active:not(:disabled) { transform: none; background: var(--tint); color: var(--text); }
+#motion-enabled {
+  appearance: none; border: 1px solid var(--muted); padding: 3px; border-radius: 99px;
+  width: 46px; min-width: 46px; height: 26px; margin: 0; background: var(--soft); cursor: pointer;
+}
+#motion-enabled::before {
+  content: ''; display: block; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--muted); transition: transform .15s ease-out;
+}
+#motion-enabled:checked { background: var(--primary); border-color: var(--primary); }
+#motion-enabled:checked::before { background: var(--surface); transform: translateX(20px); }
+#motion-enabled:hover { box-shadow: 0 0 0 4px var(--tint); }
+#motion-enabled:active { transform: scale(.98); }
+[data-motion="off"] #motion-enabled::before { transition: none; }
+@media (forced-colors: active) {
+  #motion-enabled { appearance: auto; }
+  #motion-enabled::before { display: none; }
+}
+.progress-fill { transform-origin: left; }
+.stat strong b[data-figure] { font-weight: inherit; }
+.stat strong, [data-counter] { font-variant-numeric: tabular-nums; }
+.answer-check { display: inline-grid; width: 1.55em; height: 1.55em; margin-right: .4em; vertical-align: middle; color: var(--primary); }
+.answer-check > * { grid-area: 1 / 1; }
+.answer-check svg { width: 100%; height: 100%; }
+.answer-check .player svg { stroke: none; }
+[data-theme="dark"] .answer-check .player path { stroke: var(--primary); }
+.setting-row > button { flex-shrink: 0; }
+.lesson-link { margin-top: 16px; color: var(--primary); }
+#lesson { width: min(1160px, 94vw, calc((100vh - 195px) * 16 / 9 + 50px)); max-width: none; padding: 20px 24px; }
+#lesson header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+#lesson h2 { margin: 0; }
+#lesson video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--bg); border-radius: 12px; }
+#lesson video:focus-visible { outline: 3px solid #3b82f6; outline-offset: 3px; }
+#lesson p { margin-top: 14px; max-width: 70ch; }
+#lesson-error { color: var(--bad); }
+[data-motion="on"] button {
+  transition: transform var(--hoho-press) ease-out, background-color var(--hoho-option) ease-out, border-color var(--hoho-option) ease-out;
+}
+[data-motion="on"] button:active:not(:disabled) { transform: scale(var(--hoho-scale)); }
+[data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
+  transition: none !important; animation: none !important;
+}
+@keyframes hoho-open {
+  from { opacity: 0; transform: scale(var(--hoho-dialog-scale)); }
+  to { opacity: 1; transform: scale(1); }
+}
+[data-motion="on"] dialog[open] { animation: hoho-open var(--hoho-dialog) ease-out; }
+.nav button.active:has(.nav-slider) { position: relative; isolation: isolate; background: transparent; }
+.nav-slider {
+  position: absolute; inset: 0; border-radius: inherit; z-index: -1;
+  background: var(--tint); pointer-events: none;
+}
+.hoho-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+#motion-preferences summary { cursor: pointer; color: var(--primary); padding: 10px 0; width: fit-content; }
+#motion-preferences summary:is(:hover, :active) { text-decoration: underline; }
+#motion-preferences summary:focus-visible { outline: 3px solid #3b82f6; outline-offset: 3px; }
+#motion-preferences details { padding-bottom: 6px; }
+#motion-preferences details p { margin: 6px 0; }
+#lesson { max-height: calc(100dvh - 36px); overflow-y: auto; }
+#lesson video { max-height: calc(100dvh - 156px); object-fit: contain; }
+@media (max-height: 500px) {
+  #lesson { padding: 10px 16px; width: min(96vw, calc((100dvh - 126px) * 16 / 9 + 34px)); }
+  #lesson header { margin-bottom: 6px; }
+  #lesson video { max-height: calc(100dvh - 126px); }
+  #lesson-summary { display: none; }
+}

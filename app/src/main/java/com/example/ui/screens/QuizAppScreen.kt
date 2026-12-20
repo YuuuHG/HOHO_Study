@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.displayCutoutPadding
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
@@ -107,6 +115,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,7 +172,8 @@ fun QuizAppScreen(
     val baseDensity = LocalDensity.current
 
     CompositionLocalProvider(
-        LocalDensity provides Density(baseDensity.density, fontScale)
+        LocalDensity provides Density(baseDensity.density, fontScale),
+        LocalHohoHaptics provides remember(context, preferences) { deviceHaptics(context, preferences) },
     ) {
         QuizAppScaffold(
             viewModel = viewModel,
@@ -185,7 +195,8 @@ internal fun QuizAppScaffold(
     onFontScaleChanged: (Float) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChanged: (ThemeMode) -> Unit,
-) {
+) = ProvideHohoMotion {
+    val motionEnabled = LocalHohoMotion.current.enabled
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val studyDays by viewModel.studyDaysFiltered.collectAsStateWithLifecycle()
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
@@ -193,17 +204,26 @@ internal fun QuizAppScaffold(
     val preferences = remember {
         context.getSharedPreferences("hoho_preferences", Context.MODE_PRIVATE)
     }
-    val todayKey = remember {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    }
+    val todayKey = rememberTodayKey()
+    val examState by viewModel.examState.collectAsStateWithLifecycle()
+    val inExam = currentTab == QuizTab.EXAM && examState == ExamState.IN_PROGRESS
+    val showDock = !inExam && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+    val backdrop = if (showDock && !LocalHohoMotion.current.lowMemory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        LocalView.current.isHardwareAccelerated
+    ) {
+        rememberGraphicsLayer()
+    } else null
+    val examSetupState = rememberSaveableStateHolder()
     val todayCount = studyDays.firstOrNull {
         it.dateKey == todayKey && it.bank == selectedBank
     }?.answeredCount ?: 0
     var previousTab by remember { mutableStateOf<QuizTab?>(null) }
     var celebrationTrigger by remember { mutableIntStateOf(0) }
     var celebrationRunning by remember { mutableStateOf(false) }
+    val reviewState = rememberSaveableStateHolder()
+    val practiceState = rememberSaveableStateHolder()
 
-    LaunchedEffect(todayCount, currentTab, selectedBank) {
+    LaunchedEffect(todayCount, todayKey, currentTab, selectedBank, motionEnabled) {
         val goalReached = todayCount >= 30
         val firstDailyGoal = goalReached &&
             preferences.getString("goal_celebration_date", "") != todayKey
@@ -218,7 +238,9 @@ internal fun QuizAppScaffold(
             firstDailyGoal = firstDailyGoal,
         )
         previousTab = currentTab
-        if (shouldCelebrate) {
+        if (!motionEnabled) {
+            celebrationRunning = false
+        } else if (shouldCelebrate) {
             celebrationRunning = true
             celebrationTrigger++
         }
@@ -233,20 +255,37 @@ internal fun QuizAppScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding(),
+                    .then(if (backdrop == null) Modifier else Modifier.drawWithContent {
+                        if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                            backdrop.record { this@drawWithContent.drawContent() }
+                            drawLayer(backdrop)
+                        } else {
+                            // A bitmap screenshot can request a software draw even for an accelerated window.
+                            drawContent()
+                        }
+                    })
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .navigationBarsPadding(),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth()
-                        .widthIn(max = 920.dp),
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth(),
                 ) {
                     when (currentTab) {
-                        QuizTab.HOME -> HomeScreen(viewModel)
-                        QuizTab.PRACTICE -> PracticeScreen(viewModel)
-                        QuizTab.EXAM -> ExamScreen(viewModel)
-                        QuizTab.REVIEW -> ReviewScreen(viewModel)
+                        QuizTab.HOME -> HomeScreen(viewModel, todayKey)
+                        QuizTab.PRACTICE -> practiceState.SaveableStateProvider(selectedBank) {
+                            PracticeScreen(viewModel)
+                        }
+                        QuizTab.EXAM -> examSetupState.SaveableStateProvider(selectedBank) {
+                            ExamScreen(viewModel)
+                        }
+                        QuizTab.REVIEW -> reviewState.SaveableStateProvider(selectedBank) {
+                            ReviewScreen(viewModel)
+                        }
                         QuizTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,
                             fontScale = fontScale,
@@ -257,21 +296,21 @@ internal fun QuizAppScaffold(
                     }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 920.dp)
-                    .navigationBarsPadding(),
-            ) {
+            if (showDock) {
                 HohoTabBar(
                     selected = currentTab,
                     onSelected = viewModel::selectTab,
+                    backdrop = backdrop,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .navigationBarsPadding().displayCutoutPadding().widthIn(max = 600.dp),
                 )
             }
-            ConfettiCelebration(
-                trigger = celebrationTrigger,
-                onFinished = { celebrationRunning = false },
-            )
+            if (motionEnabled && celebrationRunning) {
+                ConfettiCelebration(
+                    trigger = celebrationTrigger,
+                    onFinished = { celebrationRunning = false },
+                )
+            }
         }
     }
 }

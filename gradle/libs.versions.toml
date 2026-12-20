@@ -10,6 +10,8 @@ lifecycleRuntimeCompose = "2.8.7"
 activityCompose = "1.10.0"
 kotlin = "2.0.21"
 composeBom = "2024.12.01"
+lottieCompose = "6.7.1"
+json = "20240303"
 googleDevtoolsKsp = "2.0.21-1.0.28"
 navigationCompose = "2.8.9"
 roomRuntime = "2.6.1"
@@ -44,6 +46,8 @@ googleid = "1.1.1"
 
 
 [libraries]
+lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottieCompose" }
+json = { group = "org.json", name = "json", version.ref = "json" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

@@ -6,45 +6,26 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-val Typography =
-  Typography(
-    headlineSmall = TextStyle(
-      fontFamily = FontFamily.SansSerif,
-      fontWeight = FontWeight.Bold,
-      fontSize = 24.sp,
-      lineHeight = 32.sp,
-      letterSpacing = 0.sp,
-    ),
-    titleLarge = TextStyle(
-      fontFamily = FontFamily.SansSerif,
-      fontWeight = FontWeight.SemiBold,
-      fontSize = 20.sp,
-      lineHeight = 28.sp,
-      letterSpacing = 0.sp,
-    ),
-    bodyLarge =
-      TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp,
-      )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
-  )
+// Compact Material type scale. Chinese text needs no extra letter spacing.
+private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = height.sp,
+    letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
+)
+
+val Typography = Typography(
+    headlineMedium = type(28, 36, FontWeight.SemiBold),
+    headlineSmall = type(24, 32, FontWeight.SemiBold),
+    titleLarge = type(21, 28, FontWeight.SemiBold),
+    titleMedium = type(16, 23, FontWeight.Medium),
+    titleSmall = type(14, 20, FontWeight.Medium),
+    bodyLarge = type(16, 24),
+    bodyMedium = type(14, 20),
+    bodySmall = type(12, 18),
+    labelLarge = type(14, 20, FontWeight.Medium),
+    labelMedium = type(12, 16, FontWeight.Medium),
+    labelSmall = type(11, 16, FontWeight.Medium),
+)

@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.app.TimePickerDialog
-import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -119,7 +118,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -155,17 +153,7 @@ internal fun ConfettiCelebration(
     trigger: Int,
     onFinished: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val animationsEnabled = remember(context) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) > 0f
-        }.getOrDefault(true)
-    }
-    if (trigger <= 0) return
+    if (trigger <= 0 || !LocalHohoMotion.current.enabled) return
     val progress = remember(trigger) { Animatable(0f) }
     val particles = remember(trigger) {
         val random = Random(trigger * 7919)
@@ -200,11 +188,7 @@ internal fun ConfettiCelebration(
         }
     }
 
-    LaunchedEffect(trigger, animationsEnabled) {
-        if (!animationsEnabled) {
-            onFinished()
-            return@LaunchedEffect
-        }
+    LaunchedEffect(trigger) {
         val tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 28) }.getOrNull()
         try {
             tone?.startTone(ToneGenerator.TONE_PROP_ACK, 170)
@@ -298,17 +282,7 @@ internal fun ConfettiCelebration(
 
 @Composable
 internal fun ExamScoreCelebration(score: Int) {
-    val context = LocalContext.current
-    val animationsEnabled = remember(context) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) > 0f
-        }.getOrDefault(true)
-    }
-    if (score <= 90 || !animationsEnabled) return
+    if (score <= 90 || !LocalHohoMotion.current.enabled) return
     val progress = remember(score) { Animatable(0f) }
     val particles = remember(score) {
         val random = Random(score * 104729)

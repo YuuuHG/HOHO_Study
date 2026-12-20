@@ -9,10 +9,9 @@ import android.media.ToneGenerator
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,30 +71,30 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
+import com.example.ui.motion.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import com.example.ui.motion.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
+import com.example.ui.motion.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.motion.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.motion.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.motion.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -105,6 +104,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,25 +148,28 @@ import java.util.Calendar
 
 @Composable
 internal fun PracticeScreen(viewModel: QuizViewModel) {
-    val questions by viewModel.filteredQuestions.collectAsStateWithLifecycle()
+    val rows by viewModel.filteredQuestions.collectAsStateWithLifecycle()
     val currentIndex by viewModel.currentPracticeIndex.collectAsStateWithLifecycle()
     val selectedBank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val questions = rows.takeIf { it.firstOrNull()?.bank == selectedBank }.orEmpty()
     val categories by viewModel.allCategoriesFiltered.collectAsStateWithLifecycle()
     val selectedCategories by viewModel.selectedCategories.collectAsStateWithLifecycle()
     val errorsOnly by viewModel.practiceErrorsOnly.collectAsStateWithLifecycle()
     val practiceOrder by viewModel.practiceOrder.collectAsStateWithLifecycle()
     val question = questions.getOrNull(currentIndex.coerceAtMost((questions.size - 1).coerceAtLeast(0)))
     var showCategoryDialog by remember { mutableStateOf(false) }
+    var showBanks by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
-    var practiceRoundKey by rememberSaveable { mutableIntStateOf(0) }
+    val practiceRoundKey by viewModel.practiceRoundGeneration.collectAsStateWithLifecycle()
+    val answerStates = rememberSaveableStateHolder()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(
-                start = 18.dp,
+                start = 16.dp,
                 top = 8.dp,
-                end = 18.dp,
+                end = 16.dp,
                 bottom = FloatingTabBarClearance,
             ),
     ) {
@@ -176,16 +179,15 @@ internal fun PracticeScreen(viewModel: QuizViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("练习", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                " · $selectedBank",
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                TextButton(
+                    onClick = { showBanks = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    BankName(selectedBank, Modifier.weight(1f, fill = false))
+                    Icon(Icons.Rounded.ExpandMore, "选择题库", Modifier.size(20.dp))
+                }
+            }
             FilledTonalButton(
                 onClick = { showCategoryDialog = true },
                 modifier = Modifier.height(36.dp),
@@ -258,22 +260,30 @@ internal fun PracticeScreen(viewModel: QuizViewModel) {
                 },
             )
         } else {
-            QuestionPracticeContent(
-                modifier = Modifier.weight(1f),
-                roundKey = practiceRoundKey * 2 + if (errorsOnly) 1 else 0,
-                question = question,
-                index = currentIndex,
-                total = questions.size,
-                onPrevious = viewModel::prevPracticeQuestion,
-                onNext = viewModel::nextPracticeQuestion,
-                onSubmit = { viewModel.submitPracticeAnswer(question, it) },
-                onFavorite = { viewModel.toggleFavorite(question) },
-                onUpdate = viewModel::updateQuestion,
-                onDelete = { viewModel.deleteQuestion(question) },
-            )
+            val progress = questionProgress(currentIndex, questions.size)
+            answerStates.SaveableStateProvider("$selectedBank:${question.id}:$practiceRoundKey:$errorsOnly") {
+                QuestionPracticeContent(
+                    progress = progress,
+                    modifier = Modifier.weight(1f),
+                    roundKey = practiceRoundKey * 2 + if (errorsOnly) 1 else 0,
+                    question = question,
+                    index = currentIndex,
+                    total = questions.size,
+                    onPrevious = viewModel::prevPracticeQuestion,
+                    onNext = viewModel::nextPracticeQuestion,
+                    onSubmit = { viewModel.submitPracticeAnswer(question, it) },
+                    onFavorite = { viewModel.toggleFavorite(question) },
+                    onUpdate = viewModel::updateQuestion,
+                    onDelete = { viewModel.deleteQuestion(question) },
+                    restoreHistory = viewModel.shouldRestorePracticeAnswer(question),
+                )
+            }
         }
     }
 
+    if (showBanks) {
+        GlobalBankPicker(viewModel, selectedBank) { showBanks = false }
+    }
     if (showCategoryDialog) {
         PracticeCategoryDialog(
             categories = categories,
@@ -289,7 +299,6 @@ internal fun PracticeScreen(viewModel: QuizViewModel) {
             onConfirm = {
                 if (practiceOrder == PracticeOrder.RANDOM) viewModel.reshufflePractice()
                 else viewModel.restartPracticeRound()
-                practiceRoundKey++
                 showRestartDialog = false
             },
             onDismiss = { showRestartDialog = false },
@@ -310,14 +319,29 @@ internal fun QuestionPracticeContent(
     onFavorite: () -> Unit,
     onUpdate: (Question) -> Unit,
     onDelete: () -> Unit,
+    restoreHistory: Boolean = true,
+    progress: () -> Float = { (index + 1).toFloat() / total.coerceAtLeast(1) },
 ) {
-    var selected by remember(question.id, roundKey) { mutableStateOf(setOf<String>()) }
-    var submitted by remember(question.id, roundKey) { mutableStateOf(false) }
+    var selected by rememberSaveable(question.id, roundKey) {
+        mutableStateOf(if (restoreHistory) question.getUserSelectedAnswersList() else emptyList())
+    }
+    var submitted by rememberSaveable(question.id, roundKey) {
+        mutableStateOf(restoreHistory && question.isLastAnswerCorrect != null && selected.isNotEmpty())
+    }
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
-    var showFullExplanation by remember(question.id, roundKey) { mutableStateOf(false) }
     val isMultiple = question.type == "multiple"
     val correct = submitted && question.isAnswerCorrect(selected.toList())
+    var freshAnswer by remember(question.id, roundKey) { mutableStateOf(false) }
+    val feedback = rememberCorrectFeedback(freshAnswer && correct)
+    val haptics = LocalHohoHaptics.current
+    fun submitAnswer() {
+        if (submitted || selected.isEmpty()) return
+        submitted = true
+        freshAnswer = true
+        onSubmit(selected.toList())
+        haptics.answer(question, selected)
+    }
     val options = remember(question.id, question.optionsRaw) { question.getOptionsList() }
     val questionContentScrollState = rememberScrollState()
     LaunchedEffect(question.id, roundKey) {
@@ -378,23 +402,26 @@ internal fun QuestionPracticeContent(
         }
 
         LinearProgressIndicator(
-            progress = { (index + 1).toFloat() / total.coerceAtLeast(1) },
+            progress = progress,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(5.dp)
                 .clip(CircleShape),
         )
 
+        // One bounded reading region prevents long options from starving the stem.
+        Column(
+            modifier = Modifier.weight(1f).questionEntry(question.id).verticalScroll(questionContentScrollState),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         HohoGlassCard(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
+                .fillMaxWidth(),
             shape = OuterShape,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(questionContentScrollState)
                     .padding(horizontal = 15.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
@@ -449,9 +476,8 @@ internal fun QuestionPracticeContent(
                         if (isMultiple) {
                             selected = if (option in selected) selected - option else selected + option
                         } else {
-                            selected = setOf(option)
-                            submitted = true
-                            onSubmit(selected.toList())
+                            selected = listOf(option)
+                            submitAnswer()
                         }
                     },
                 )
@@ -460,10 +486,7 @@ internal fun QuestionPracticeContent(
 
         if (isMultiple && !submitted) {
             Button(
-                onClick = {
-                    submitted = true
-                    onSubmit(selected.toList())
-                },
+                onClick = ::submitAnswer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp),
@@ -487,35 +510,36 @@ internal fun QuestionPracticeContent(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (correct) "回答正确" else "回答错误 · 正确答案 $correctAnswerLabel",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (correct) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
-                        )
-                        if (question.explanation.length > 46) {
-                            TextButton(onClick = { showFullExplanation = true }) {
-                                Text("完整解析")
+                    QuestionExplanation(
+                        explanation = question.explanation,
+                        heading = {
+                            if (correct) {
+                                CorrectAnswerMark(feedback)
+                                Spacer(Modifier.width(6.dp))
                             }
-                        }
-                    }
-                    Text(
-                        question.explanation.ifBlank { "这道题暂时没有解析。" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                            Text(
+                                if (correct) "回答正确" else "回答错误 · 正确答案 $correctAnswerLabel",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (correct) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        extraAction = {
+                            IconButton(onClick = {
+                                selected = emptyList()
+                                submitted = false
+                            }) {
+                                Icon(Icons.Rounded.RestartAlt, contentDescription = "重新作答")
+                            }
+                        },
                     )
+                    RelatedLesson(question.text, question.explanation)
                 }
             }
         }
 
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -539,21 +563,6 @@ internal fun QuestionPracticeContent(
         }
     }
 
-    if (showFullExplanation) {
-        AlertDialog(
-            onDismissRequest = { showFullExplanation = false },
-            title = { Text("完整解析") },
-            text = {
-                Text(
-                    question.explanation.ifBlank { "这道题暂时没有解析。" },
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showFullExplanation = false }) { Text("知道了") }
-            },
-        )
-    }
     if (showEdit) {
         EditQuestionDialog(
             question = question,
@@ -594,7 +603,7 @@ internal fun QuestionOption(
     submitted: Boolean,
     onClick: () -> Unit,
 ) {
-    val correctOptions = remember(question.id) {
+    val correctOptions = remember(question.id, question.correctAnswer, question.optionsRaw) {
         if (question.type == "multiple") {
             question.correctAnswer.uppercase().mapNotNull { letterChar ->
                 question.getOptionsList().getOrNull(letterChar - 'A')
@@ -603,53 +612,43 @@ internal fun QuestionOption(
             setOf(question.correctAnswer)
         }
     }
-    val containerColor by animateColorAsState(
-        targetValue = when {
+    val interactions = remember(question.id) { MutableInteractionSource() }
+    val containerColor = optionColor(
+        question.id, when {
             submitted && option in correctOptions -> MaterialTheme.colorScheme.primaryContainer
             submitted && selected -> MaterialTheme.colorScheme.errorContainer
             selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.surface
         },
-        label = "answer option color",
     )
-    val markerColor = when {
+    val markerTarget = when {
         submitted && option in correctOptions -> MaterialTheme.colorScheme.primary
         submitted && selected -> MaterialTheme.colorScheme.error
         selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val markerContentColor = if (selected || (submitted && option in correctOptions)) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val markerColor = optionColor(question.id, markerTarget)
+    val markerContentColor = when (markerTarget) {
+        MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.onError
+        MaterialTheme.colorScheme.primary -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                if (selected || (submitted && option in correctOptions)) 7.dp else 3.dp,
-                InnerShape,
-                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-            )
+            .pressFeedback(interactions)
             .clip(InnerShape)
             .background(containerColor)
-            .border(
-                1.dp,
-                when {
-                    submitted && option in correctOptions ->
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                    submitted && selected ->
-                        MaterialTheme.colorScheme.error.copy(alpha = 0.42f)
-                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-                    else -> Color.White.copy(alpha = 0.38f)
-                },
-                InnerShape,
-            )
-            .clickable(onClick = onClick),
+            .then(if (selected) Modifier.border(1.dp, markerColor, InnerShape) else Modifier)
+            .clickable(
+                enabled = !submitted, onClick = onClick,
+                interactionSource = interactions, indication = androidx.compose.material3.ripple(),
+            ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -658,7 +657,7 @@ internal fun QuestionOption(
                 modifier = Modifier.size(30.dp),
                 shape = CircleShape,
                 color = markerColor,
-                contentColor = markerContentColor,
+                contentColor = optionColor(question.id, markerContentColor),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
@@ -677,14 +676,14 @@ internal fun QuestionOption(
                 Icon(
                     Icons.Rounded.CheckCircle,
                     null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).optionEntry(),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             } else if (submitted && selected) {
                 Icon(
                     Icons.Rounded.Close,
                     null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).optionEntry(),
                     tint = MaterialTheme.colorScheme.error,
                 )
             }

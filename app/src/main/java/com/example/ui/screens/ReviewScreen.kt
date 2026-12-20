@@ -1,358 +1,415 @@
 package com.example.ui.screens
+import com.example.ui.motion.Button
+import com.example.ui.motion.TextButton
+import com.example.ui.motion.OutlinedButton
+import com.example.ui.motion.IconButton
+import com.example.ui.motion.AlertDialog
 
-import android.Manifest
-import android.app.TimePickerDialog
-import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.core.content.ContextCompat
-import com.example.data.model.ExamQuestionSnapshot
-import com.example.data.model.MockExamResult
 import com.example.data.model.Question
-import com.example.data.model.StudyDay
-import com.example.reminder.ReminderScheduler
-import com.example.ui.theme.ThemeMode
-import com.example.ui.viewmodel.ExamState
-import com.example.ui.viewmodel.QuizTab
+import com.example.domain.ReviewQuestions
+import com.example.domain.ReviewScope
 import com.example.ui.viewmodel.QuizViewModel
-import java.text.SimpleDateFormat
-import java.util.Calendar
 
 @Composable
 internal fun ReviewScreen(viewModel: QuizViewModel) {
-    val errors by viewModel.errorQuestionsFiltered.collectAsStateWithLifecycle()
-    val favorites by viewModel.favoriteQuestionsFiltered.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf("errors") }
-    var unmasteredOnly by rememberSaveable { mutableStateOf(true) }
-    var showResetErrors by rememberSaveable { mutableStateOf(false) }
-    var showResetFavorites by rememberSaveable { mutableStateOf(false) }
-    val source = if (mode == "errors") errors else favorites
-    val questions = if (mode == "errors" && unmasteredOnly) source.filterNot { it.isMastered } else source
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = 20.dp,
-                top = 16.dp,
-                end = 20.dp,
-                bottom = FloatingTabBarClearance,
-            ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "复习",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            val canReset = if (mode == "errors") errors.isNotEmpty() else favorites.isNotEmpty()
-            OutlinedButton(
-                onClick = {
-                    if (mode == "errors") showResetErrors = true
-                    else showResetFavorites = true
-                },
-                modifier = Modifier.height(36.dp),
-                enabled = canReset,
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                shape = InnerShape,
-            ) {
-                Icon(
-                    Icons.Rounded.RestartAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (mode == "errors") "重置错题" else "重置收藏",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-        Text(
-            "错题历史永久保留，答对后标记已掌握",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val bank by viewModel.selectedBank.collectAsStateWithLifecycle()
+    val questions by viewModel.currentBankQuestions.collectAsStateWithLifecycle()
+    // A bank switch can deliver the new name before the new Room result.
+    val source = remember(questions, bank) {
+        questions.filter { it.bank == bank && (it.isError || it.isFavorite) }
+    }
+    key(bank) {
+        ReviewContent(
+            bank = bank,
+            source = source,
+            onSubmit = viewModel::submitReviewAnswer,
+            onResetErrors = viewModel::resetErrorProgress,
+            onResetFavorites = viewModel::resetFavorites,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(
-                selected = mode == "errors",
-                onClick = { mode = "errors" },
-                label = { Text("错题 ${errors.size}") },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = mode == "favorites",
-                onClick = { mode = "favorites" },
-                label = { Text("收藏 ${favorites.size}") },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (mode == "errors") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("只看未掌握")
-                Switch(checked = unmasteredOnly, onCheckedChange = { unmasteredOnly = it })
+    }
+}
+
+@Composable
+internal fun ReviewContent(
+    bank: String,
+    source: List<Question>,
+    onSubmit: (Question, List<String>) -> Unit,
+    onResetErrors: () -> Unit,
+    onResetFavorites: () -> Unit,
+) {
+    var scope by rememberSaveable { mutableStateOf(ReviewScope.PENDING) }
+    var frequentFirst by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var focusSearch by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showReset by rememberSaveable { mutableStateOf(false) }
+    val favorites = scope == ReviewScope.FAVORITES
+    val highFrequency = !favorites && frequentFirst
+    val counts = remember(source) {
+        val errors = source.count { it.isError }
+        val mastered = source.count { it.isError && it.isMastered }
+        mapOf(
+            ReviewScope.PENDING to errors - mastered,
+            ReviewScope.MASTERED to mastered,
+            ReviewScope.ALL_ERRORS to errors,
+            ReviewScope.FAVORITES to source.count { it.isFavorite },
+        )
+    }
+    val questions = remember(source, scope, query, highFrequency) {
+        ReviewQuestions.queue(source, scope, query, highFrequency)
+    }
+    // Keep each tab's viewport even when the detail screen replaces the entire list.
+    val pendingState = rememberLazyListState()
+    val masteredState = rememberLazyListState()
+    val errorsState = rememberLazyListState()
+    val favoritesState = rememberLazyListState()
+    val searchState = rememberLazyListState()
+    val listState = if (query.isNotBlank()) searchState else when (scope) {
+        ReviewScope.PENDING -> pendingState
+        ReviewScope.MASTERED -> masteredState
+        ReviewScope.ALL_ERRORS -> errorsState
+        ReviewScope.FAVORITES -> favoritesState
+    }
+    var reviewIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+    var reviewIndex by rememberSaveable { mutableIntStateOf(0) }
+    val focus = LocalFocusManager.current
+    fun startAt(index: Int) {
+        focus.clearFocus()
+        // Freeze IDs so a correct answer in 待巩固 does not remove the current item mid-review.
+        reviewIds = questions.map { it.id }
+        reviewIndex = index
+    }
+    fun closeReview() { reviewIds = emptyList() }
+    if (reviewIds.isNotEmpty()) {
+        val question = source.firstOrNull { it.id == reviewIds.getOrNull(reviewIndex) }
+        if (question != null) {
+            val answerStates = rememberSaveableStateHolder()
+            answerStates.SaveableStateProvider(question.id) {
+                ReviewQuestionScreen(
+                    question = question,
+                    index = reviewIndex,
+                    total = reviewIds.size,
+                    title = if (favorites) "收藏回顾" else "错题回顾",
+                    onBack = ::closeReview,
+                    onPrevious = { reviewIndex = (reviewIndex - 1).coerceAtLeast(0) },
+                    onNext = { reviewIndex = (reviewIndex + 1).coerceAtMost(reviewIds.lastIndex) },
+                    onSubmit = { onSubmit(question, it) },
+                    frequentFirst = highFrequency,
+                )
             }
-            if (errors.isNotEmpty()) {
-                Button(
-                    onClick = {
-                        viewModel.startErrorPractice()
-                        viewModel.selectTab(QuizTab.PRACTICE)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = InnerShape,
+        } else {
+            BackHandler(onBack = ::closeReview)
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Text("这道题不在当前列表中。")
+                TextButton(onClick = ::closeReview) { Text("返回复习列表") }
+            }
+        }
+        return
+    }
+
+    fun closeSearch() {
+        focus.clearFocus()
+        searching = false
+        query = ""
+    }
+    BackHandler(enabled = searching, onBack = ::closeSearch)
+    Column(
+        modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (searching) {
+            ReviewSearch(
+                query = query,
+                onQuery = {
+                    query = it
+                    searchState.requestScrollToItem(0)
+                },
+                onClose = ::closeSearch,
+                requestFocus = focusSearch,
+                onFocused = { focusSearch = false },
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { ScreenHeader("复习", bank) }
+                IconButton(onClick = {
+                    searching = true
+                    focusSearch = true
+                }) {
+                    Icon(Icons.Rounded.Search, contentDescription = "搜索复习题目")
+                }
+                OutlinedButton(
+                    onClick = { showReset = true },
+                    enabled = counts.getValue(if (favorites) scope else ReviewScope.ALL_ERRORS) > 0,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
-                    Icon(Icons.Rounded.School, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("开始错题专项 · ${errors.size} 道")
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (favorites) "重置收藏" else "重置错题", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
-        if (questions.isEmpty()) {
-            EmptyState(
-                emoji = "🦦",
-                title = if (mode == "errors") "这里暂时没有未掌握错题" else "还没有收藏题目",
-                subtitle = "继续刷题，HOHO 会帮你整理。",
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 18.dp),
-            ) {
-                items(questions, key = { it.id }) { question ->
-                    HohoGlassInnerSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (mode == "errors") {
-                                    viewModel.focusErrorQuestion(question)
-                                } else {
-                                    viewModel.focusPracticeQuestion(question)
-                                }
-                                viewModel.selectTab(QuizTab.PRACTICE)
-                            },
+        TabRow(
+            selectedTabIndex = scope.ordinal,
+            containerColor = Color.Transparent,
+            divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+        ) {
+            ReviewScope.entries.forEach { tab ->
+                Tab(
+                    selected = scope == tab,
+                    onClick = {
+                        if (scope != tab && query.isNotBlank()) searchState.requestScrollToItem(0)
+                        scope = tab
+                        focus.clearFocus()
+                    },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Text(
+                        counts.getValue(tab).toString(),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        when (tab) {
+                            ReviewScope.PENDING -> "待巩固"
+                            ReviewScope.MASTERED -> "已掌握"
+                            ReviewScope.ALL_ERRORS -> "全部错题"
+                            ReviewScope.FAVORITES -> "收藏"
+                        },
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().imePadding(),
+            contentPadding = PaddingValues(bottom = FloatingTabBarClearance),
+        ) {
+            if (questions.isEmpty()) {
+                item(key = "empty") {
+                    ReviewEmpty(scope, query, counts.getValue(ReviewScope.ALL_ERRORS) > 0) {
+                        if (query.isNotBlank()) closeSearch() else scope = ReviewScope.ALL_ERRORS
+                    }
+                }
+            } else {
+                item(key = "actions") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Button(
+                            onClick = { startAt(0) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    question.category,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Text(
-                                    if (mode == "favorites") {
-                                        "已收藏"
-                                    } else if (question.isMastered) {
-                                        "已掌握"
-                                    } else {
-                                        "错 ${question.errorCount} 次"
-                                    },
-                                    color = if (mode == "favorites" || question.isMastered) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
+                            val action = when {
+                                favorites -> "按顺序回顾收藏"
+                                highFrequency -> "按错次回顾错题"
+                                else -> "按顺序回顾错题"
                             }
-                            Text(
-                                question.text,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.Medium,
+                            Text(action + " · " + questions.size + " 道")
+                        }
+                        if (!favorites) {
+                            FilterChip(
+                                selected = highFrequency,
+                                onClick = {
+                                    frequentFirst = !frequentFirst
+                                    listState.requestScrollToItem(0)
+                                },
+                                label = { Text("高频优先") },
+                                leadingIcon = if (highFrequency) {
+                                    { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }
+                                } else null,
+                                shape = MaterialTheme.shapes.extraLarge,
                             )
                         }
+                    }
+                }
+                itemsIndexed(questions, key = { _, q -> q.id }) { index, question ->
+                    ReviewListItem(question, favorites, onClick = { startAt(index) })
+                    if (index < questions.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
         }
     }
-
-    if (showResetErrors) {
+    if (showReset) {
         AlertDialog(
-            onDismissRequest = { showResetErrors = false },
-            title = { Text("重置全部错题？") },
+            onDismissRequest = { showReset = false },
+            title = { Text(if (favorites) "重置全部收藏？" else "重置全部错题？") },
             text = {
-                Text("将清除当前题库的全部错题、错误次数和已掌握标记；题目、收藏和普通练习进度不会删除。")
+                Text(
+                    if (favorites) "将取消「$bank」的全部收藏标记。题目、练习进度和错题记录会保留。"
+                    else "将清除「$bank」的全部错题、错误次数和已掌握标记。题目、收藏和普通练习进度会保留。",
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.resetErrorProgress()
-                        showResetErrors = false
+                        showReset = false
+                        if (favorites) onResetFavorites() else onResetErrors()
                     },
-                ) {
-                    Text("确认重置", color = MaterialTheme.colorScheme.error)
-                }
+                ) { Text("确认重置", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { showResetErrors = false }) {
-                    Text("取消")
-                }
-            },
+            dismissButton = { TextButton(onClick = { showReset = false }) { Text("取消") } },
         )
     }
+}
 
-    if (showResetFavorites) {
-        AlertDialog(
-            onDismissRequest = { showResetFavorites = false },
-            title = { Text("重置全部收藏？") },
-            text = { Text("将取消当前题库的全部收藏标记，题目、练习进度和错题记录不会删除。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetFavorites()
-                        showResetFavorites = false
-                    },
-                ) {
-                    Text("确认重置", color = MaterialTheme.colorScheme.error)
+@Composable
+private fun ReviewSearch(
+    query: String,
+    onQuery: (String) -> Unit,
+    onClose: () -> Unit,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+) {
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            requester.requestFocus()
+            onFocused()
+        }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth().focusRequester(requester),
+        shape = MaterialTheme.shapes.extraLarge,
+        singleLine = true,
+        placeholder = { Text("搜索题干或分类") },
+        leadingIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "关闭搜索")
+            }
+        },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = { onQuery("") }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "清空搜索")
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetFavorites = false }) {
-                    Text("取消")
+            }
+        } else null,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+    )
+}
+
+@Composable
+private fun ReviewListItem(question: Question, favorites: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val type = when (question.type) {
+                    "multiple" -> "多选"
+                    "true_false" -> "判断"
+                    else -> "单选"
                 }
-            },
+                Text(
+                    "$type · ${question.category}",
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (!favorites || question.isError) {
+                    val times = "错 ${question.errorCount} 次"
+                    Text(
+                        if (question.isMastered) "已掌握 · $times" else times,
+                        color = if (question.isMastered) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Text(
+                question.text,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight, contentDescription = null,
+            modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun ReviewEmpty(scope: ReviewScope, query: String, hasErrors: Boolean, onShowAll: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            when {
+                query.isNotBlank() -> "当前分组中没有匹配的题目"
+                scope == ReviewScope.FAVORITES -> "还没有收藏题目"
+                scope == ReviewScope.MASTERED -> "还没有已掌握的错题"
+                scope == ReviewScope.PENDING && hasErrors -> "这组错题都已掌握"
+                else -> "当前题库还没有错题"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        when {
+            query.isNotBlank() -> TextButton(onClick = onShowAll) { Text("清除搜索") }
+            scope == ReviewScope.FAVORITES -> Text(
+                "练习时轻点书签，就能在这里找回题目。",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> {
+                Text(
+                    if (scope == ReviewScope.MASTERED) "在复习中答对错题后，会自动标记为已掌握。"
+                    else if (hasErrors) "还可以回到全部错题再练一次。"
+                    else "练习或考试中答错的题目会出现在这里。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (hasErrors) TextButton(onClick = onShowAll) { Text("查看全部错题") }
+            }
+        }
     }
 }
