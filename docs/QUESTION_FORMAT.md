@@ -2,6 +2,8 @@
 
 [返回首页](../README.md) · [安装与使用](USER_GUIDE.md)
 
+批量整理时，可把 [HOHO 题库排版 Skill](../skills/hoho-question-bank-format/SKILL.md)、题册和答案表一起交给助手。项目介绍中有[可复制的指令和验收方法](../ABOUT.md#用-hoho-题库排版-skill)。
+
 手机和电脑都支持 **JSON、纯文本 TXT 和 Markdown**。大批量整理建议用 JSON；手动录入少量题目用 TXT 即可。请使用自己编写或有权使用的内容。以下是同一组占位符的三种写法，实际制作时请替换题干、选项、答案和解析。
 
 ## 先确定答案的写法

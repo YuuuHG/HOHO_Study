@@ -8,4 +8,14 @@ HOHO 是一款给自带学习材料的人使用的离线刷题软件。你可以
 
 所有题目与学习记录都保存在本机。需要换设备时，用完整备份手动迁移。首次安装没有预置题目；演示中的内容只用于说明操作。
 
+## 用 HOHO 题库排版 Skill
+
+打开 [SKILL.md](skills/hoho-question-bank-format/SKILL.md)，用 GitHub 的 **Raw** 或 **Download raw file** 保存。如果助手支持 Skill，按它的方式加载 `hoho-question-bank-format/SKILL.md`，再调用 `$hoho-question-bank-format`。也可以把 `SKILL.md` 作为普通附件，与自己的题册和答案表一起交给助手。
+
+可以粘贴这段指令：
+
+> 按《HOHO 题库排版 Skill》处理我上传的理论题册和答案表，跳过报名、考生信息、评分表和页眉页脚。题干和选项以题册为准，答案以我指定的答案表为准。按卷别、题型、原题号逐题配对，选项照原顺序。请输出 UTF-8 JSON，并另给一份复核清单，列明缺题、缺图、答案冲突和原页码。按题型报告原题数、成功导出数和待确认数。
+
+导入前对照原件检查题型切换处、跨页题和多选答案。让助手确认单选只有一个答案，多选字母唯一且都在选项范围内，判断题使用「正确」或「错误」。请在空测试库实测一题答对和一题答错，再导入正式题库。 [查看 JSON、TXT 和 Markdown 的规范](docs/QUESTION_FORMAT.md)
+
 [下载与演示](README.md) · [如何使用](docs/USER_GUIDE.md) · [如何整理题目](docs/QUESTION_FORMAT.md) · [实现与构建](docs/DEVELOPMENT.md)
